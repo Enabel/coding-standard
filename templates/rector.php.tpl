@@ -20,7 +20,6 @@ return RectorConfig::configure()
     ->withSets([
         SetList::CODE_QUALITY,
         SetList::DEAD_CODE,
-        SetList::EARLY_RETURN,
         SetList::TYPE_DECLARATION,
 <?php if ($isSymfony): ?>
         SymfonySetList::SYMFONY_CODE_QUALITY,

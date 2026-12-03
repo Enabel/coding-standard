@@ -241,9 +241,9 @@ final readonly class ProjectDetector
             return null;
         }
 
+        /** @var array<string, mixed>|scalar|null $data */
         $data = json_decode($content, true);
 
-        /** @var array<string, mixed>|null */
         return \is_array($data) ? $data : null;
     }
 }

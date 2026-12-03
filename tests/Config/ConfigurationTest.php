@@ -97,14 +97,14 @@ final class ConfigurationTest extends TestCase
 
     public function testHasDatabaseReturnsFalseWhenTypeIsNull(): void
     {
-        $config = $this->createConfiguration(databaseType: null, databaseVersion: '8.4');
+        $config = $this->createConfiguration(databaseVersion: '8.4');
 
         self::assertFalse($config->hasDatabase());
     }
 
     public function testHasDatabaseReturnsFalseWhenVersionIsNull(): void
     {
-        $config = $this->createConfiguration(databaseType: 'mysql', databaseVersion: null);
+        $config = $this->createConfiguration(databaseType: 'mysql');
 
         self::assertFalse($config->hasDatabase());
     }

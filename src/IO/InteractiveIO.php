@@ -16,10 +16,10 @@ use Enabel\CodingStandard\Config\ConflictResolution;
 use Enabel\CodingStandard\Detector\ProjectDetector;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
-final class InteractiveIO
+final readonly class InteractiveIO
 {
     public function __construct(
-        private readonly SymfonyStyle $io,
+        private SymfonyStyle $io,
     ) {
     }
 
