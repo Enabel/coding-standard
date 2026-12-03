@@ -25,6 +25,12 @@ final class ApplicationTest extends TestCase
             InstalledVersions::getPrettyVersion(Application::PACKAGE_NAME),
             $application->getVersion(),
         );
+        self::assertNotSame(Application::UNKNOWN_VERSION, $application->getVersion());
+    }
+
+    public function testVersionFallsBackWhenPackageIsNotInstalled(): void
+    {
+        self::assertSame(Application::UNKNOWN_VERSION, Application::resolveVersion('enabel/not-installed'));
     }
 
     public function testNameIsSet(): void
