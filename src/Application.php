@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace Enabel\CodingStandard;
 
+use Composer\InstalledVersions;
 use Enabel\CodingStandard\Command\CiAddCommand;
 use Enabel\CodingStandard\Command\CiUpdateCommand;
 use Enabel\CodingStandard\Command\InitCommand;
@@ -19,11 +20,11 @@ use Symfony\Component\Console\Application as BaseApplication;
 final class Application extends BaseApplication
 {
     public const string NAME = 'Enabel Coding Standard Initializer';
-    public const string VERSION = '1.0.0';
+    public const string PACKAGE_NAME = 'enabel/coding-standard';
 
     public function __construct()
     {
-        parent::__construct(self::NAME, self::VERSION);
+        parent::__construct(self::NAME, InstalledVersions::getPrettyVersion(self::PACKAGE_NAME) ?? 'UNKNOWN');
         $this->setDefaultCommand('init');
     }
 
