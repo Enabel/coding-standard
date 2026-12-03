@@ -1,5 +1,5 @@
 {
     "require": {
-        "rector/rector": "^2.0"
+        "rector/rector": "^2.9"
     }
 }
