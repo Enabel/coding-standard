@@ -17,20 +17,17 @@ final class RectorGenerator extends AbstractGenerator
 {
     public function generate(Configuration $config): array
     {
-        $files = [];
-
-        $files['rector.php'] = $this->render('rector.php.tpl', [
-            'srcPath' => $config->srcPath,
-            'testsPath' => $config->testsPath,
-            'phpVersionNumber' => $config->getPhpVersionNumber(),
-            'isSymfony' => $config->isSymfonyProject,
-        ]);
-
-        $files['tools/rector/composer.json'] = $this->render('tools/rector/composer.json.tpl', [
-            'isSymfony' => $config->isSymfonyProject,
-        ]);
-
-        return $files;
+        return [
+            'rector.php' => $this->render('rector.php.tpl', [
+                'srcPath' => $config->srcPath,
+                'testsPath' => $config->testsPath,
+                'phpVersionNumber' => $config->getPhpVersionNumber(),
+                'isSymfony' => $config->isSymfonyProject,
+            ]),
+            'tools/rector/composer.json' => $this->render('tools/rector/composer.json.tpl', [
+                'isSymfony' => $config->isSymfonyProject,
+            ]),
+        ];
     }
 
     public function supports(Configuration $config): bool

@@ -17,18 +17,15 @@ final class PhpCsFixerGenerator extends AbstractGenerator
 {
     public function generate(Configuration $config): array
     {
-        $files = [];
-
-        $files['.php-cs-fixer.dist.php'] = $this->render('php-cs-fixer.dist.php.tpl', [
-            'projectName' => $config->projectName,
-            'srcPath' => $config->srcPath,
-            'testsPath' => $config->testsPath,
-            'isSymfony' => $config->isSymfonyProject,
-        ]);
-
-        $files['tools/php-cs-fixer/composer.json'] = $this->render('tools/php-cs-fixer/composer.json.tpl', []);
-
-        return $files;
+        return [
+            '.php-cs-fixer.dist.php' => $this->render('php-cs-fixer.dist.php.tpl', [
+                'projectName' => $config->projectName,
+                'srcPath' => $config->srcPath,
+                'testsPath' => $config->testsPath,
+                'isSymfony' => $config->isSymfonyProject,
+            ]),
+            'tools/php-cs-fixer/composer.json' => $this->render('tools/php-cs-fixer/composer.json.tpl', []),
+        ];
     }
 
     public function supports(Configuration $config): bool

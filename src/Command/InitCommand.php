@@ -66,7 +66,7 @@ final class InitCommand extends Command
 
             // Database
             ->addOption('database', null, InputOption::VALUE_NEGATABLE, 'Configure a MariaDB database (Symfony projects only)', true)
-            ->addOption('database-version', null, InputOption::VALUE_REQUIRED, 'MariaDB version (12.3, 11.8, 11.4)', null)
+            ->addOption('database-version', null, InputOption::VALUE_REQUIRED, 'MariaDB version (12.3, 11.8, 11.4)')
             ->addOption('db-admin', null, InputOption::VALUE_NEGATABLE, 'Include phpMyAdmin', true)
             ->addOption('foundry', null, InputOption::VALUE_NEGATABLE, 'Include Foundry & DAMA DoctrineTestBundle', true)
 

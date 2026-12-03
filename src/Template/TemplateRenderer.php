@@ -13,10 +13,10 @@ namespace Enabel\CodingStandard\Template;
 
 use RuntimeException;
 
-final class TemplateRenderer
+final readonly class TemplateRenderer
 {
     public function __construct(
-        private readonly string $templatesPath,
+        private string $templatesPath,
     ) {
     }
 
