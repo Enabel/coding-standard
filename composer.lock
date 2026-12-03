@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "02c69c325f76cbac4affb569c75379e3",
+    "content-hash": "2e591b19e850e4ac0ac85a49206f86f1",
     "packages": [
         {
             "name": "psr/container",
@@ -2806,7 +2806,8 @@
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {
-        "php": ">=8.4"
+        "php": ">=8.4",
+        "composer-runtime-api": "^2.0"
     },
     "platform-dev": {},
     "plugin-api-version": "2.11.0"
