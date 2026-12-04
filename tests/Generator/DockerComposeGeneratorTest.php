@@ -15,297 +15,110 @@ use Enabel\CodingStandard\Config\Configuration;
 use Enabel\CodingStandard\Config\ConflictResolution;
 use Enabel\CodingStandard\Generator\DockerComposeGenerator;
 use Enabel\CodingStandard\Template\TemplateRenderer;
-use PHPUnit\Framework\Attributes\DataProvider;
+use Enabel\CodingStandard\Tests\DigTrait;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Yaml\Yaml;
 
 final class DockerComposeGeneratorTest extends TestCase
 {
+    use DigTrait;
+
     private DockerComposeGenerator $generator;
 
     protected function setUp(): void
     {
-        $templatesPath = dirname(__DIR__, 2) . '/templates';
-        $renderer = new TemplateRenderer($templatesPath);
-        $this->generator = new DockerComposeGenerator($renderer);
+        $this->generator = new DockerComposeGenerator(new TemplateRenderer(dirname(__DIR__, 2) . '/templates'));
     }
 
-    public function testSupportsReturnsTrueForSymfonyCliWithDatabase(): void
+    public function testSupportsSymfonyProject(): void
     {
-        $config = $this->createConfiguration(devEnvironment: 'symfony-cli', databaseType: 'mariadb', databaseVersion: '11.4');
-
-        self::assertTrue($this->generator->supports($config));
+        self::assertTrue($this->generator->supports($this->createConfiguration()));
     }
 
-    public function testSupportsReturnsTrueForDockerWithDatabase(): void
+    public function testSupportsSymfonyProjectWithoutDatabase(): void
     {
-        $config = $this->createConfiguration(devEnvironment: 'docker', databaseType: 'mysql', databaseVersion: '8.4');
-
-        self::assertTrue($this->generator->supports($config));
+        self::assertTrue($this->generator->supports($this->createConfiguration(databaseVersion: null)));
     }
 
-    public function testSupportsReturnsFalseForLocalEnvironment(): void
+    public function testDoesNotSupportNonSymfonyProject(): void
     {
-        $config = $this->createConfiguration(devEnvironment: 'local', databaseType: 'mariadb', databaseVersion: '11.4');
-
-        self::assertFalse($this->generator->supports($config));
+        self::assertFalse($this->generator->supports($this->createConfiguration(isSymfonyProject: false)));
     }
 
-    public function testSupportsReturnsFalseWithoutDatabase(): void
+    public function testGeneratesServicesForSymfonyCli(): void
     {
-        $config = $this->createConfiguration(devEnvironment: 'symfony-cli');
+        $files = $this->generator->generate($this->createConfiguration());
 
-        self::assertFalse($this->generator->supports($config));
+        self::assertSame(['compose.yaml', 'compose.override.yaml', '.symfony.local.yaml'], array_keys($files));
+
+        $compose = $this->parse($files['compose.yaml']);
+        self::assertSame(['database', 'redis'], array_keys(self::digArray($compose, 'services')));
+        self::assertSame('mariadb:11.8', self::dig($compose, 'services', 'database', 'image'));
+        self::assertSame('1', self::dig($compose, 'services', 'database', 'environment', 'MARIADB_AUTO_UPGRADE'));
+        self::assertSame(['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized'], self::dig($compose, 'services', 'database', 'healthcheck', 'test'));
+        self::assertArrayHasKey('database_data', self::digArray($compose, 'volumes'));
     }
 
-    public function testGenerateForSymfonyCliDoesNotIncludePhpService(): void
+    public function testOverrideExposesPortsAndAddsMailerAndPhpMyAdmin(): void
     {
-        $config = $this->createConfiguration(devEnvironment: 'symfony-cli', databaseType: 'mariadb', databaseVersion: '11.4');
+        $files = $this->generator->generate($this->createConfiguration(includeDbAdmin: true));
 
-        $files = $this->generator->generate($config);
-
-        self::assertArrayHasKey('compose.yaml', $files);
-        self::assertArrayHasKey('compose.override.yaml', $files);
-        self::assertArrayHasKey('.symfony.local.yaml', $files);
-        self::assertArrayNotHasKey('Dockerfile', $files);
-
-        self::assertStringNotContainsString('frankenphp', $files['compose.yaml']);
-        self::assertStringContainsString('database:', $files['compose.yaml']);
-        self::assertStringNotContainsString('mailer:', $files['compose.yaml']);
-        self::assertStringContainsString('redis:', $files['compose.yaml']);
+        $override = $this->parse($files['compose.override.yaml']);
+        self::assertSame(['3306'], self::dig($override, 'services', 'database', 'ports'));
+        self::assertSame(['6379'], self::dig($override, 'services', 'redis', 'ports'));
+        self::assertArrayHasKey('mailer', self::digArray($override, 'services'));
+        self::assertSame('database', self::dig($override, 'services', 'phpmyadmin', 'environment', 'PMA_HOST'));
     }
 
-    public function testGenerateForSymfonyCliIncludesSymfonyLocalYaml(): void
+    public function testOverrideOmitsPhpMyAdminWhenNotRequested(): void
     {
-        $config = $this->createConfiguration(devEnvironment: 'symfony-cli', databaseType: 'mariadb', databaseVersion: '11.4');
+        $files = $this->generator->generate($this->createConfiguration());
 
-        $files = $this->generator->generate($config);
+        self::assertArrayNotHasKey('phpmyadmin', self::digArray($this->parse($files['compose.override.yaml']), 'services'));
+    }
 
-        $content = $files['.symfony.local.yaml'];
+    public function testWithoutDatabaseOnlyRedisAndMailer(): void
+    {
+        $files = $this->generator->generate($this->createConfiguration(databaseVersion: null, includeDbAdmin: true));
+
+        $compose = $this->parse($files['compose.yaml']);
+        self::assertSame(['redis'], array_keys(self::digArray($compose, 'services')));
+        self::assertArrayNotHasKey('volumes', $compose);
+
+        $override = $this->parse($files['compose.override.yaml']);
+        self::assertSame(['mailer', 'redis'], array_keys(self::digArray($override, 'services')));
+    }
+
+    public function testSymfonyLocalYamlStartsDockerComposeAndMessenger(): void
+    {
+        $content = $this->generator->generate($this->createConfiguration())['.symfony.local.yaml'];
+
         self::assertStringContainsString('docker_compose: ~', $content);
         self::assertStringContainsString('messenger_consume_async: ~', $content);
-        self::assertStringContainsString('use_gzip: true', $content);
-    }
-
-    public function testGenerateForDockerIncludesPhpServiceAndDockerfile(): void
-    {
-        $config = $this->createConfiguration(devEnvironment: 'docker', databaseType: 'mysql', databaseVersion: '8.4');
-
-        $files = $this->generator->generate($config);
-
-        self::assertArrayHasKey('compose.yaml', $files);
-        self::assertArrayHasKey('compose.override.yaml', $files);
-        self::assertArrayHasKey('Dockerfile', $files);
-        self::assertArrayNotHasKey('.symfony.local.yaml', $files);
-
-        self::assertStringContainsString('php:', $files['compose.yaml']);
-        self::assertStringContainsString('dunglas/frankenphp', $files['Dockerfile']);
-    }
-
-    #[DataProvider('databaseImageProvider')]
-    public function testGenerateUsesCorrectDatabaseImage(string $type, string $version, string $expectedImage): void
-    {
-        $config = $this->createConfiguration(devEnvironment: 'symfony-cli', databaseType: $type, databaseVersion: $version);
-
-        $files = $this->generator->generate($config);
-
-        self::assertStringContainsString($expectedImage, $files['compose.yaml']);
     }
 
     /**
-     * @return iterable<string, array{string, string, string}>
+     * @return array<mixed>
      */
-    public static function databaseImageProvider(): iterable
+    private function parse(string $yaml): array
     {
-        yield 'mariadb' => ['mariadb', '11.4', 'mariadb:11.4'];
-        yield 'mysql' => ['mysql', '8.4', 'mysql:8.4'];
-        yield 'postgresql' => ['postgresql', '17', 'postgres:17'];
-    }
+        $data = Yaml::parse($yaml);
+        self::assertIsArray($data);
 
-    public function testGenerateMariadbHasMysqlEnvVars(): void
-    {
-        $config = $this->createConfiguration(devEnvironment: 'symfony-cli', databaseType: 'mariadb', databaseVersion: '11.4');
-
-        $files = $this->generator->generate($config);
-
-        self::assertStringContainsString('MYSQL_DATABASE', $files['compose.yaml']);
-        self::assertStringContainsString('MYSQL_ALLOW_EMPTY_PASSWORD', $files['compose.yaml']);
-    }
-
-    public function testGeneratePostgresqlHasPostgresEnvVars(): void
-    {
-        $config = $this->createConfiguration(devEnvironment: 'symfony-cli', databaseType: 'postgresql', databaseVersion: '17');
-
-        $files = $this->generator->generate($config);
-
-        self::assertStringContainsString('POSTGRES_DB', $files['compose.yaml']);
-        self::assertStringContainsString('POSTGRES_USER', $files['compose.yaml']);
-    }
-
-    public function testDockerfileUsesPdoPgsqlForPostgresql(): void
-    {
-        $config = $this->createConfiguration(devEnvironment: 'docker', databaseType: 'postgresql', databaseVersion: '17');
-
-        $files = $this->generator->generate($config);
-
-        self::assertStringContainsString('pdo_pgsql', $files['Dockerfile']);
-        self::assertStringNotContainsString('pdo_mysql', $files['Dockerfile']);
-    }
-
-    public function testDockerfileUsesPdoMysqlForMysql(): void
-    {
-        $config = $this->createConfiguration(devEnvironment: 'docker', databaseType: 'mysql', databaseVersion: '8.4');
-
-        $files = $this->generator->generate($config);
-
-        self::assertStringContainsString('pdo_mysql', $files['Dockerfile']);
-        self::assertStringNotContainsString('pdo_pgsql', $files['Dockerfile']);
-    }
-
-    public function testOverrideExposesCorrectDatabasePort(): void
-    {
-        $config = $this->createConfiguration(devEnvironment: 'symfony-cli', databaseType: 'postgresql', databaseVersion: '17');
-
-        $files = $this->generator->generate($config);
-
-        self::assertStringContainsString('"5432"', $files['compose.override.yaml']);
-    }
-
-    public function testOverrideContainsMailerService(): void
-    {
-        $config = $this->createConfiguration(devEnvironment: 'symfony-cli', databaseType: 'mariadb', databaseVersion: '11.4');
-
-        $files = $this->generator->generate($config);
-
-        $override = $files['compose.override.yaml'];
-        self::assertStringContainsString('mailer:', $override);
-        self::assertStringContainsString('axllent/mailpit', $override);
-        self::assertStringContainsString('"8025"', $override);
-        self::assertStringContainsString('MP_SMTP_AUTH_ACCEPT_ANY', $override);
-        self::assertStringContainsString('MP_SMTP_AUTH_ALLOW_INSECURE', $override);
-    }
-
-    public function testPhpMyAdminIncludedForMariadb(): void
-    {
-        $config = $this->createConfiguration(devEnvironment: 'symfony-cli', databaseType: 'mariadb', databaseVersion: '11.4', includeDbAdmin: true);
-
-        $files = $this->generator->generate($config);
-
-        $override = $files['compose.override.yaml'];
-        self::assertStringContainsString('phpmyadmin:', $override);
-        self::assertStringContainsString('PMA_HOST: database', $override);
-    }
-
-    public function testPhpMyAdminNotIncludedForPostgresql(): void
-    {
-        $config = $this->createConfiguration(devEnvironment: 'symfony-cli', databaseType: 'postgresql', databaseVersion: '17', includeDbAdmin: true);
-
-        $files = $this->generator->generate($config);
-
-        self::assertStringNotContainsString('phpmyadmin', $files['compose.override.yaml']);
-    }
-
-    public function testPhpMyAdminNotIncludedWhenDisabled(): void
-    {
-        $config = $this->createConfiguration(devEnvironment: 'symfony-cli', databaseType: 'mariadb', databaseVersion: '11.4', includeDbAdmin: false);
-
-        $files = $this->generator->generate($config);
-
-        self::assertStringNotContainsString('phpmyadmin', $files['compose.override.yaml']);
-    }
-
-    public function testDatabaseHealthcheckForMysql(): void
-    {
-        $config = $this->createConfiguration(devEnvironment: 'symfony-cli', databaseType: 'mysql', databaseVersion: '8.4');
-
-        $files = $this->generator->generate($config);
-
-        self::assertStringContainsString('healthcheck:', $files['compose.yaml']);
-        self::assertStringContainsString('healthcheck.sh', $files['compose.yaml']);
-    }
-
-    public function testDatabaseHealthcheckForPostgresql(): void
-    {
-        $config = $this->createConfiguration(devEnvironment: 'symfony-cli', databaseType: 'postgresql', databaseVersion: '17');
-
-        $files = $this->generator->generate($config);
-
-        self::assertStringContainsString('pg_isready', $files['compose.yaml']);
-    }
-
-    public function testRedisHealthcheck(): void
-    {
-        $config = $this->createConfiguration(devEnvironment: 'symfony-cli', databaseType: 'mariadb', databaseVersion: '11.4');
-
-        $files = $this->generator->generate($config);
-
-        self::assertStringContainsString('redis-cli', $files['compose.yaml']);
-    }
-
-    public function testEnvLocalForSymfonyCliIsEmpty(): void
-    {
-        $config = $this->createConfiguration(devEnvironment: 'symfony-cli', databaseType: 'mariadb', databaseVersion: '11.4');
-
-        $files = $this->generator->generate($config);
-
-        self::assertArrayHasKey('.env.local', $files);
-        self::assertStringNotContainsString('DATABASE_URL', $files['.env.local']);
-        self::assertStringNotContainsString('127.0.0.1', $files['.env.local']);
-    }
-
-    public function testEnvLocalForDockerUsesServiceNames(): void
-    {
-        $config = $this->createConfiguration(devEnvironment: 'docker', databaseType: 'postgresql', databaseVersion: '17');
-
-        $files = $this->generator->generate($config);
-
-        self::assertArrayHasKey('.env.local', $files);
-        self::assertStringContainsString('database:5432', $files['.env.local']);
-        self::assertStringContainsString('smtp://mailer:1025', $files['.env.local']);
-        self::assertStringContainsString('redis://redis:6379', $files['.env.local']);
-    }
-
-    public function testEnvLocalNotGeneratedForNonSymfonyProject(): void
-    {
-        $config = $this->createConfiguration(devEnvironment: 'symfony-cli', databaseType: 'mariadb', databaseVersion: '11.4', isSymfonyProject: false);
-
-        $files = $this->generator->generate($config);
-
-        self::assertArrayNotHasKey('.env.local', $files);
-    }
-
-    public function testOverrideDockerUsesServiceNameForDatabaseUrl(): void
-    {
-        $config = $this->createConfiguration(devEnvironment: 'docker', databaseType: 'mysql', databaseVersion: '8.4');
-
-        $files = $this->generator->generate($config);
-
-        self::assertStringContainsString('database:3306', $files['compose.override.yaml']);
-        self::assertStringContainsString('redis://redis:6379', $files['compose.override.yaml']);
-        self::assertStringNotContainsString('127.0.0.1', $files['compose.override.yaml']);
-    }
-
-    public function testGetTargetFilesReturnsExpectedFiles(): void
-    {
-        $expected = ['compose.yaml', 'compose.override.yaml', 'Dockerfile', '.symfony.local.yaml', '.env.local'];
-
-        self::assertSame($expected, $this->generator->getTargetFiles());
+        return $data;
     }
 
     private function createConfiguration(
-        string $devEnvironment = 'local',
-        ?string $databaseType = null,
-        ?string $databaseVersion = null,
         bool $isSymfonyProject = true,
+        ?string $databaseVersion = '11.8',
         bool $includeDbAdmin = false,
     ): Configuration {
         return new Configuration(
             projectName: 'test-project',
-            phpVersion: '8.4',
+            phpVersion: '8.5',
             phpstanLevel: 9,
             isSymfonyProject: $isSymfonyProject,
-            symfonyVersion: '8.0',
-            ciProvider: 'none',
-            devEnvironment: $devEnvironment,
+            includeCi: false,
             includeMakefile: false,
             includePhpCsFixer: false,
             includePhpStan: false,
@@ -313,9 +126,8 @@ final class DockerComposeGeneratorTest extends TestCase
             includePhpUnit: false,
             srcPath: 'src',
             testsPath: 'tests',
-            outputDir: '.',
-            conflictResolution: ConflictResolution::ASK,
-            databaseType: $databaseType,
+            outputDir: sys_get_temp_dir(),
+            conflictResolution: ConflictResolution::REPLACE,
             databaseVersion: $databaseVersion,
             includeDbAdmin: $includeDbAdmin,
         );

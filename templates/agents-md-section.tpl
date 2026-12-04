@@ -12,7 +12,7 @@
 
 Before running any command, analyze the project setup (Docker, Composer, Makefile, compose.yaml) to determine how to execute PHP:
 - Symfony CLI: `symfony php ...`, `symfony console ...`
-- Docker Compose: `docker compose exec php ...`
+- Docker Compose only provides the services (database, redis, mailer): PHP runs on the host through the Symfony CLI
 - Makefile: check available `make` targets first
 
 <?php if ($isSymfony): ?>
@@ -47,12 +47,18 @@ Before running any command, analyze the project setup (Docker, Composer, Makefil
 - Use Twig Components (`symfony/ux-twig-component`) for reusable UI blocks — do not use Twig macros
 - For dynamic interactivity, use Live Components (`symfony/ux-live-component`)
 
+### Discover, Don't Guess
+
+- Look things up instead of relying on memory: `bin/console about`, `debug:router`, `debug:container`, `debug:autowiring <name>`, `debug:config <bundle>`
+- Validate before running: `bin/console lint:container`, `lint:yaml config/`, `lint:twig templates/`
+
 <?php endif; ?>
 ### Development Workflow
 
 - Write an implementation plan before starting a feature
 - Follow TDD: write the test first, then the code to make it pass
 - Use the configured tools (PHPStan, PHP-CS-Fixer, Rector) — do not add `@phpstan-ignore` or disable rules
+- Avoid mocks: use real services (`KernelTestCase`), in-memory implementations or fixtures; at external boundaries prefer Symfony test doubles (`MockHttpClient`, `MockClock`) over PHPUnit mocks
 - Test directory structure must mirror `<?= $srcPath ?>/` under `<?= $testsPath ?>/`
 
 ### What to Avoid

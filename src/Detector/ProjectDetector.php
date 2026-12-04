@@ -13,37 +13,23 @@ namespace Enabel\CodingStandard\Detector;
 
 final readonly class ProjectDetector
 {
-    private const array CI_PROVIDER_FILES = [
-        'gitlab' => '.gitlab-ci.yml',
-        'github' => '.github/workflows/ci.yml',
-        'azure' => 'azure-pipelines.yml',
-    ];
+    public const string GITHUB_CI_FILE = '.github/workflows/ci.yml';
 
     public function __construct(
         private string $projectDir,
     ) {
     }
 
-    /**
-     * @return list<string> CI providers detected ('gitlab', 'github', 'azure')
-     */
-    public function detectCiProviders(): array
+    public function hasGitHubCi(): bool
     {
-        $providers = [];
-
-        foreach (self::CI_PROVIDER_FILES as $provider => $file) {
-            if (file_exists($this->projectDir . '/' . $file)) {
-                $providers[] = $provider;
-            }
-        }
-
-        return $providers;
+        return file_exists($this->projectDir . '/' . self::GITHUB_CI_FILE);
     }
 
     /**
-     * @return array{type: string, version: string}|null
+     * Detects the MariaDB version from compose.yaml, including the
+     * `mariadb:${MARIADB_VERSION:-12.3}` form.
      */
-    public function detectDatabase(): ?array
+    public function detectMariaDbVersion(): ?string
     {
         $composePath = $this->projectDir . '/compose.yaml';
         if (!file_exists($composePath)) {
@@ -55,16 +41,8 @@ final readonly class ProjectDetector
             return null;
         }
 
-        $patterns = [
-            'mariadb' => '/image:\s*mariadb:(\d+\.\d+)/',
-            'mysql' => '/image:\s*mysql:(\d+\.\d+)/',
-            'postgresql' => '/image:\s*postgres:(\d+)/',
-        ];
-
-        foreach ($patterns as $type => $pattern) {
-            if (preg_match($pattern, $content, $matches)) {
-                return ['type' => $type, 'version' => $matches[1]];
-            }
+        if (preg_match('/image:\s*mariadb:(?:\$\{\w+:-)?(\d+\.\d+)/', $content, $matches)) {
+            return $matches[1];
         }
 
         return null;
@@ -139,62 +117,6 @@ final readonly class ProjectDetector
         return \is_array($require) && isset($require['symfony/framework-bundle']);
     }
 
-    public function getSymfonyVersion(): ?string
-    {
-        // Try composer.lock first for exact installed version
-        $lock = $this->readComposerLock();
-        if (null !== $lock) {
-            /** @var list<array{name?: string, version?: string}> $packages */
-            $packages = \is_array($lock['packages'] ?? null) ? $lock['packages'] : [];
-            foreach ($packages as $package) {
-                if ('symfony/framework-bundle' === ($package['name'] ?? null)) {
-                    return $this->mapToSupportedSymfonyVersion(ltrim($package['version'] ?? '', 'v'));
-                }
-            }
-        }
-
-        // Fallback to composer.json constraint
-        $composerJson = $this->readComposerJson();
-        if (null === $composerJson) {
-            return null;
-        }
-
-        $require = $composerJson['require'] ?? [];
-        if (!\is_array($require)) {
-            return null;
-        }
-
-        $constraint = $require['symfony/framework-bundle'] ?? null;
-        if (!\is_string($constraint)) {
-            return null;
-        }
-
-        return $this->parseSymfonyConstraint($constraint);
-    }
-
-    private function mapToSupportedSymfonyVersion(string $version): ?string
-    {
-        if (str_starts_with($version, '8.')) {
-            return '8.0';
-        }
-        if (str_starts_with($version, '7.')) {
-            return '7.4';
-        }
-
-        return null;
-    }
-
-    private function parseSymfonyConstraint(string $constraint): ?string
-    {
-        if (preg_match('/(\d+)\./', $constraint, $matches)) {
-            $major = (int) $matches[1];
-
-            return $major >= 8 ? '8.0' : ($major >= 7 ? '7.4' : null);
-        }
-
-        return null;
-    }
-
     private function parsePhpConstraint(string $constraint): ?string
     {
         // 8.3 is no longer offered for new projects but must stay detectable
@@ -217,14 +139,6 @@ final readonly class ProjectDetector
     private function readComposerJson(): ?array
     {
         return $this->readJsonFile($this->projectDir . '/composer.json');
-    }
-
-    /**
-     * @return array<string, mixed>|null
-     */
-    private function readComposerLock(): ?array
-    {
-        return $this->readJsonFile($this->projectDir . '/composer.lock');
     }
 
     /**

@@ -21,55 +21,27 @@ final readonly class Configuration
      */
     public const array PHP_VERSIONS = ['8.4', '8.5'];
 
-    public const string DEFAULT_PHP_VERSION = '8.4';
+    public const string DEFAULT_PHP_VERSION = '8.5';
 
     /**
-     * MariaDB is the only database offered for new projects.
-     *
-     * MySQL and PostgreSQL are still handled when detected in an existing project
-     * (see ProjectDetector::detectDatabase()), but never proposed for a new one.
-     */
-    public const string DEFAULT_DATABASE_TYPE = 'mariadb';
-
-    /**
-     * Versions currently supported by Upsun (retired versions are not offered).
-     *
-     * MySQL and PostgreSQL entries are only used for existing projects where such
-     * a database is detected.
+     * MariaDB is the only database supported: versions currently offered by Upsun.
      *
      * @see https://developer.upsun.com/docs/add-services/mysql
-     * @see https://developer.upsun.com/docs/add-services/postgresql
      */
-    public const array DATABASE_VERSIONS = [
-        'mariadb' => ['12.3', '11.8', '11.4'],
-        'mysql' => ['8.4'],
-        'postgresql' => ['18', '17', '16', '15', '14'],
-    ];
+    public const array MARIADB_VERSIONS = ['12.3', '11.8', '11.4'];
 
     /**
-     * Recommended version per database type: the most recent LTS rather than
-     * the most recent release (MariaDB 12.3 is a short-term rolling release).
+     * The most recent LTS rather than the most recent release
+     * (MariaDB 12.3 is a short-term rolling release).
      */
-    public const array DEFAULT_DATABASE_VERSIONS = [
-        'mariadb' => '11.8',
-        'mysql' => '8.4',
-        'postgresql' => '18',
-    ];
-
-    public const array DEV_ENVIRONMENTS = [
-        'symfony-cli' => 'Symfony CLI',
-        'docker' => 'Docker Compose',
-        'local' => 'Local PHP',
-    ];
+    public const string DEFAULT_MARIADB_VERSION = '11.8';
 
     public function __construct(
         public string $projectName,
         public string $phpVersion,
         public int $phpstanLevel,
         public bool $isSymfonyProject,
-        public ?string $symfonyVersion,
-        public string $ciProvider,
-        public string $devEnvironment,
+        public bool $includeCi,
         public bool $includeMakefile,
         public bool $includePhpCsFixer,
         public bool $includePhpStan,
@@ -79,7 +51,6 @@ final readonly class Configuration
         public string $testsPath,
         public string $outputDir,
         public ConflictResolution $conflictResolution,
-        public ?string $databaseType = null,
         public ?string $databaseVersion = null,
         public bool $includeDbAdmin = false,
         public bool $includeFoundry = false,
@@ -98,44 +69,17 @@ final readonly class Configuration
             || $this->includeRector;
     }
 
-    public function hasAnyCi(): bool
-    {
-        return 'none' !== $this->ciProvider;
-    }
-
     /**
-     * Returns the recommended version for the given database type.
+     * The database is MariaDB; a null version means no database.
      */
-    public static function getDefaultDatabaseVersion(string $databaseType): ?string
-    {
-        return self::DEFAULT_DATABASE_VERSIONS[$databaseType] ?? null;
-    }
-
     public function hasDatabase(): bool
     {
-        return null !== $this->databaseType && null !== $this->databaseVersion;
+        return null !== $this->databaseVersion;
     }
 
     public function getDatabaseImage(): string
     {
-        if (!$this->hasDatabase()) {
-            return '';
-        }
-
-        return match ($this->databaseType) {
-            'mariadb' => sprintf('mariadb:%s', $this->databaseVersion),
-            'mysql' => sprintf('mysql:%s', $this->databaseVersion),
-            'postgresql' => sprintf('postgres:%s', $this->databaseVersion),
-            default => '',
-        };
-    }
-
-    public function getDatabasePort(): int
-    {
-        return match ($this->databaseType) {
-            'postgresql' => 5432,
-            default => 3306,
-        };
+        return $this->hasDatabase() ? sprintf('mariadb:%s', $this->databaseVersion) : '';
     }
 
     public function getDatabaseUrl(string $host = '127.0.0.1'): string
@@ -144,14 +88,7 @@ final readonly class Configuration
             return '';
         }
 
-        $port = $this->getDatabasePort();
-
-        return match ($this->databaseType) {
-            'mariadb' => sprintf('mysql://root@%s:%d/app?serverVersion=%s-MariaDB', $host, $port, $this->databaseVersion),
-            'mysql' => sprintf('mysql://root@%s:%d/app?serverVersion=%s', $host, $port, $this->databaseVersion),
-            'postgresql' => sprintf('postgresql://root@%s:%d/app?serverVersion=%s', $host, $port, $this->databaseVersion),
-            default => '',
-        };
+        return sprintf('mysql://root@%s:3306/app?serverVersion=%s-MariaDB', $host, $this->databaseVersion);
     }
 
     /**
@@ -159,31 +96,14 @@ final readonly class Configuration
      */
     public function getDatabaseEnvVars(): array
     {
-        return match ($this->databaseType) {
-            'mariadb', 'mysql' => [
-                'MYSQL_DATABASE' => 'app',
-                'MYSQL_PASSWORD' => 'password123',
-                'MYSQL_ALLOW_EMPTY_PASSWORD' => 'yes',
-            ],
-            'postgresql' => [
-                'POSTGRES_DB' => 'app',
-                'POSTGRES_PASSWORD' => 'password123',
-                'POSTGRES_HOST_AUTH_METHOD' => 'trust',
-            ],
-            default => [],
-        };
-    }
+        if (!$this->hasDatabase()) {
+            return [];
+        }
 
-    public function getPhpDatabaseExtension(): string
-    {
-        return match ($this->databaseType) {
-            'postgresql' => 'pgsql',
-            default => 'mysql',
-        };
-    }
-
-    public function usesDocker(): bool
-    {
-        return in_array($this->devEnvironment, ['symfony-cli', 'docker'], true);
+        return [
+            'MYSQL_DATABASE' => 'app',
+            'MYSQL_PASSWORD' => 'password123',
+            'MYSQL_ALLOW_EMPTY_PASSWORD' => 'yes',
+        ];
     }
 }

@@ -52,31 +52,17 @@ final readonly class InteractiveIO
 
         $detectedSymfony = $detector->isSymfonyProject();
         $isSymfony = $this->io->confirm('Is this a Symfony project?', $detectedSymfony);
-        $symfonyVersion = null;
-        $databaseType = null;
         $databaseVersion = null;
         $includeDbAdmin = false;
         $includeFoundry = false;
         if ($isSymfony) {
-            $detectedSymfonyVersion = $detector->getSymfonyVersion() ?? '8.0';
-
-            /** @var string $symfonyVersion */
-            $symfonyVersion = $this->io->choice(
-                'Symfony version',
-                ['7.4', '8.0'],
-                $detectedSymfonyVersion,
-            );
-
             $useDatabase = $this->io->confirm('Configure a MariaDB database?', true);
             if ($useDatabase) {
-                $databaseType = Configuration::DEFAULT_DATABASE_TYPE;
-
-                $versions = Configuration::DATABASE_VERSIONS[$databaseType];
                 /** @var string $databaseVersion */
                 $databaseVersion = $this->io->choice(
                     'MariaDB version',
-                    array_combine($versions, $versions),
-                    Configuration::getDefaultDatabaseVersion($databaseType) ?? $versions[0],
+                    array_combine(Configuration::MARIADB_VERSIONS, Configuration::MARIADB_VERSIONS),
+                    Configuration::DEFAULT_MARIADB_VERSION,
                 );
 
                 $includeDbAdmin = $this->io->confirm('Include phpMyAdmin?', true);
@@ -105,19 +91,7 @@ final readonly class InteractiveIO
         // Infrastructure
         $this->io->section('Infrastructure');
 
-        /** @var string $ciProvider */
-        $ciProvider = $this->io->choice(
-            'CI provider',
-            ['gitlab' => 'GitLab CI', 'github' => 'GitHub Actions', 'azure' => 'Azure DevOps', 'none' => 'None'],
-            'none',
-        );
-
-        /** @var string $devEnvironment */
-        $devEnvironment = $this->io->choice(
-            'Development environment',
-            Configuration::DEV_ENVIRONMENTS,
-            'symfony-cli',
-        );
+        $includeCi = $this->io->confirm('Include GitHub Actions CI?', true);
         $includeMakefile = $this->io->confirm('Include Makefile?', true);
 
         // Paths
@@ -133,9 +107,7 @@ final readonly class InteractiveIO
             phpVersion: $phpVersion,
             phpstanLevel: $phpstanLevel,
             isSymfonyProject: $isSymfony,
-            symfonyVersion: $symfonyVersion,
-            ciProvider: $ciProvider,
-            devEnvironment: $devEnvironment,
+            includeCi: $includeCi,
             includeMakefile: $includeMakefile,
             includePhpCsFixer: $includePhpCsFixer,
             includePhpStan: $includePhpStan,
@@ -145,7 +117,6 @@ final readonly class InteractiveIO
             testsPath: $testsPath,
             outputDir: $outputDir,
             conflictResolution: ConflictResolution::ASK,
-            databaseType: $databaseType,
             databaseVersion: $databaseVersion,
             includeDbAdmin: $includeDbAdmin,
             includeFoundry: $includeFoundry,

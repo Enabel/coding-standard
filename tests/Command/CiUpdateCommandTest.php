@@ -52,94 +52,52 @@ final class CiUpdateCommandTest extends TestCase
         $tester = $this->executeCommand();
 
         self::assertSame(Command::FAILURE, $tester->getStatusCode());
-        self::assertStringContainsString('No existing CI configuration', $tester->getDisplay());
+        self::assertStringContainsString('No GitHub Actions CI configuration detected', $tester->getDisplay());
     }
 
-    public function testRegeneratesGitLabWhenGitLabCiExists(): void
+    public function testRegeneratesGitHubCi(): void
     {
-        file_put_contents($this->tempDir . '/.gitlab-ci.yml', 'stages: [test]');
+        $this->writeExistingWorkflow();
 
         $tester = $this->executeCommand();
 
         self::assertSame(Command::SUCCESS, $tester->getStatusCode());
-        self::assertFileExists($this->tempDir . '/.gitlab-ci.yml');
-        self::assertFileExists($this->tempDir . '/.gitlab/ci/Dockerfile');
-    }
-
-    public function testRegeneratesBothWhenGitLabAndGitHubExist(): void
-    {
-        file_put_contents($this->tempDir . '/.gitlab-ci.yml', 'stages: [test]');
-        $this->filesystem->mkdir($this->tempDir . '/.github/workflows');
-        file_put_contents($this->tempDir . '/.github/workflows/ci.yml', 'name: CI');
-
-        $tester = $this->executeCommand();
-
-        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
-
-        // GitLab files
-        self::assertFileExists($this->tempDir . '/.gitlab-ci.yml');
-        self::assertFileExists($this->tempDir . '/.gitlab/ci/Dockerfile');
-
-        // GitHub files
-        self::assertFileExists($this->tempDir . '/.github/workflows/ci.yml');
+        self::assertStringContainsString('composer audit', (string) file_get_contents($this->tempDir . '/.github/workflows/ci.yml'));
         self::assertFileExists($this->tempDir . '/.github/ci/Dockerfile');
     }
 
     public function testOverridePhpVersionChangesDockerfile(): void
     {
-        file_put_contents($this->tempDir . '/.gitlab-ci.yml', 'stages: [test]');
+        $this->writeExistingWorkflow();
 
-        $tester = $this->executeCommand(['--php-version' => '8.5']);
+        $this->executeCommand(['--php-version' => '8.5']);
 
-        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
-
-        $dockerfile = (string) file_get_contents($this->tempDir . '/.gitlab/ci/Dockerfile');
-        self::assertStringContainsString('php:8.5-cli', $dockerfile);
+        self::assertStringContainsString('php:8.5-cli', (string) file_get_contents($this->tempDir . '/.github/ci/Dockerfile'));
     }
 
-    public function testOverrideDatabaseAddsDbToCi(): void
+    public function testDatabaseVersionOptionAddsMariaDb(): void
     {
-        file_put_contents($this->tempDir . '/.gitlab-ci.yml', 'stages: [test]');
+        $this->writeExistingWorkflow();
 
-        $tester = $this->executeCommand([
-            '--database' => 'mariadb',
-            '--database-version' => '11.4',
-        ]);
+        $this->executeCommand(['--database-version' => '11.4']);
 
-        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
-
-        $dockerfile = (string) file_get_contents($this->tempDir . '/.gitlab/ci/Dockerfile');
-        self::assertStringContainsString('pdo_mysql', $dockerfile);
-
-        $ciYml = (string) file_get_contents($this->tempDir . '/.gitlab-ci.yml');
-        self::assertStringContainsString('mariadb', $ciYml);
+        self::assertStringContainsString('mariadb:11.4', (string) file_get_contents($this->tempDir . '/.github/workflows/ci.yml'));
+        self::assertStringContainsString('pdo_mysql', (string) file_get_contents($this->tempDir . '/.github/ci/Dockerfile'));
     }
 
-    public function testDatabaseWithoutVersionFallsBackToLatestSupportedVersion(): void
+    public function testNoDatabaseWhenNoneDetected(): void
     {
-        file_put_contents($this->tempDir . '/.gitlab-ci.yml', 'stages: [test]');
+        $this->writeExistingWorkflow();
 
-        $tester = $this->executeCommand(['--database' => 'mariadb']);
+        $this->executeCommand();
 
-        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
-
-        $ciYml = (string) file_get_contents($this->tempDir . '/.gitlab-ci.yml');
-        self::assertStringContainsString('mariadb:11.8', $ciYml);
+        self::assertStringNotContainsString('mariadb', (string) file_get_contents($this->tempDir . '/.github/workflows/ci.yml'));
     }
 
-    public function testDatabaseVersionWithoutTypeDefaultsToMariadb(): void
+    private function writeExistingWorkflow(): void
     {
-        file_put_contents($this->tempDir . '/.gitlab-ci.yml', 'stages: [test]');
-
-        $tester = $this->executeCommand(['--database-version' => '11.4']);
-
-        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
-
-        $ciYml = (string) file_get_contents($this->tempDir . '/.gitlab-ci.yml');
-        self::assertStringContainsString('mariadb:11.4', $ciYml);
-
-        $dockerfile = (string) file_get_contents($this->tempDir . '/.gitlab/ci/Dockerfile');
-        self::assertStringContainsString('pdo_mysql', $dockerfile);
+        $this->filesystem->mkdir($this->tempDir . '/.github/workflows');
+        file_put_contents($this->tempDir . '/.github/workflows/ci.yml', 'name: CI');
     }
 
     /**

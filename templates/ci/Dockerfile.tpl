@@ -5,15 +5,12 @@ RUN apt-get update && apt-get install -y \
         unzip \
         libicu-dev \
         libzip-dev \
-<?php if ($hasDatabase && $databaseType === 'postgresql'): ?>
-        libpq-dev \
-<?php endif; ?>
     && docker-php-ext-install \
         intl \
         zip \
 <?php if ($hasDatabase): ?>
         pdo \
-        <?= $phpDatabaseExtension === 'pgsql' ? 'pdo_pgsql' : 'pdo_mysql' ?> \
+        pdo_mysql \
 <?php endif; ?>
     && pecl install pcov \
     && docker-php-ext-enable pcov \

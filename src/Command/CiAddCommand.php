@@ -22,19 +22,16 @@ use Symfony\Component\Filesystem\Filesystem;
 
 #[AsCommand(
     name: 'ci:add',
-    description: 'Add CI configuration for a new provider',
+    description: 'Add the GitHub Actions CI configuration',
 )]
 final class CiAddCommand extends Command
 {
-    private const array VALID_PROVIDERS = ['gitlab', 'github', 'azure'];
-
     protected function configure(): void
     {
         CiCommandHelper::addCiOptions($this);
 
         $this
-            ->addOption('provider', null, InputOption::VALUE_REQUIRED, 'CI provider (gitlab, github, azure)')
-            ->addOption('force', 'f', InputOption::VALUE_NONE, 'Overwrite if provider already exists');
+            ->addOption('force', 'f', InputOption::VALUE_NONE, 'Overwrite if the CI configuration already exists');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -48,37 +45,16 @@ final class CiAddCommand extends Command
         }
         $outputDir = realpath($outputDir) ?: $outputDir;
 
-        $provider = $input->getOption('provider');
-
-        if (!\is_string($provider) || '' === $provider) {
-            if ($input->isInteractive()) {
-                /** @var string $provider */
-                $provider = $io->choice('Which CI provider?', self::VALID_PROVIDERS);
-            } else {
-                $io->error('The --provider option is required in non-interactive mode.');
-
-                return Command::FAILURE;
-            }
-        }
-
-        if (!\in_array($provider, self::VALID_PROVIDERS, true)) {
-            $io->error(sprintf('Invalid provider "%s". Valid providers: %s', (string) $provider, implode(', ', self::VALID_PROVIDERS)));
-
-            return Command::FAILURE;
-        }
-
         $detector = new ProjectDetector($outputDir);
-        $existingProviders = $detector->detectCiProviders();
-        $force = (bool) $input->getOption('force');
 
-        if (\in_array($provider, $existingProviders, true) && !$force) {
-            $io->error(sprintf('CI configuration for "%s" already exists. Use --force to overwrite.', $provider));
+        if ($detector->hasGitHubCi() && !$input->getOption('force')) {
+            $io->error('GitHub Actions CI configuration already exists. Use --force to overwrite.');
 
             return Command::FAILURE;
         }
 
         $helper = new CiCommandHelper();
-        $files = $helper->generateCiFiles($input, $outputDir, $detector, [$provider]);
+        $files = $helper->generateCiFiles($input, $outputDir, $detector);
 
         $writtenCount = 0;
         foreach ($files as $relativePath => $content) {
@@ -95,11 +71,7 @@ final class CiAddCommand extends Command
         }
 
         $io->newLine();
-        $io->success(sprintf(
-            'CI configuration for %s added. %d files written.',
-            $provider,
-            $writtenCount,
-        ));
+        $io->success(sprintf('GitHub Actions CI configuration added. %d files written.', $writtenCount));
 
         return Command::SUCCESS;
     }

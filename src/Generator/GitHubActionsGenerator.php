@@ -24,12 +24,9 @@ final class GitHubActionsGenerator extends AbstractGenerator
             'includePhpStan' => $config->includePhpStan,
             'includeRector' => $config->includeRector,
             'hasDatabase' => $config->hasDatabase(),
-            'databaseType' => $config->databaseType,
             'databaseImage' => $config->getDatabaseImage(),
-            'databasePort' => $config->getDatabasePort(),
-            'databaseUrl' => $config->getDatabaseUrl(),
+            'databaseUrl' => $config->getDatabaseUrl('database'),
             'databaseEnvVars' => $config->getDatabaseEnvVars(),
-            'phpDatabaseExtension' => $config->getPhpDatabaseExtension(),
         ];
 
         return [
@@ -40,7 +37,7 @@ final class GitHubActionsGenerator extends AbstractGenerator
 
     public function supports(Configuration $config): bool
     {
-        return 'github' === $config->ciProvider;
+        return $config->includeCi;
     }
 
     public function getTargetFiles(): array

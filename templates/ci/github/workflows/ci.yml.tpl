@@ -70,6 +70,9 @@ jobs:
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress
 
+      - name: Audit dependencies
+        run: composer audit --locked --abandoned=report
+
 <?php if ($includePhpCsFixer): ?>
       - name: Install PHP-CS-Fixer
         run: composer install --prefer-dist --no-progress -d tools/php-cs-fixer
@@ -163,11 +166,7 @@ jobs:
           <?= $key ?>: <?= $value ?>
 
 <?php endforeach; ?>
-<?php if ($databaseType === 'postgresql'): ?>
-        options: --health-cmd pg_isready --health-interval=10s --health-timeout=5s --health-retries=3
-<?php else: ?>
-        options: --health-cmd="mysqladmin ping -h 127.0.0.1 -u root --silent" --health-interval=5s --health-timeout=5s --health-retries=10
-<?php endif; ?>
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=10
 <?php endif; ?>
     container:
       image: ${{ needs.build-image.outputs.image }}
@@ -189,17 +188,17 @@ jobs:
       - name: Create database
         run: bin/console doctrine:database:create --if-not-exists --env=test
         env:
-          DATABASE_URL: "<?= str_replace('127.0.0.1', 'database', $databaseUrl) ?>"
+          DATABASE_URL: "<?= $databaseUrl ?>"
 
       - name: Run migrations
         run: bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration --env=test
         env:
-          DATABASE_URL: "<?= str_replace('127.0.0.1', 'database', $databaseUrl) ?>"
+          DATABASE_URL: "<?= $databaseUrl ?>"
 
 <?php endif; ?>
       - name: Run tests
         run: bin/phpunit --testdox
 <?php if ($hasDatabase): ?>
         env:
-          DATABASE_URL: "<?= str_replace('127.0.0.1', 'database', $databaseUrl) ?>"
+          DATABASE_URL: "<?= $databaseUrl ?>"
 <?php endif; ?>

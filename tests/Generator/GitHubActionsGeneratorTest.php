@@ -15,10 +15,14 @@ use Enabel\CodingStandard\Config\Configuration;
 use Enabel\CodingStandard\Config\ConflictResolution;
 use Enabel\CodingStandard\Generator\GitHubActionsGenerator;
 use Enabel\CodingStandard\Template\TemplateRenderer;
+use Enabel\CodingStandard\Tests\DigTrait;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Yaml\Yaml;
 
 final class GitHubActionsGeneratorTest extends TestCase
 {
+    use DigTrait;
+
     private GitHubActionsGenerator $generator;
 
     protected function setUp(): void
@@ -28,30 +32,19 @@ final class GitHubActionsGeneratorTest extends TestCase
         $this->generator = new GitHubActionsGenerator($renderer);
     }
 
-    public function testSupportsReturnsTrueForGithub(): void
+    public function testSupportsWhenCiIncluded(): void
     {
-        $config = $this->createConfiguration(ciProvider: 'github');
-
-        self::assertTrue($this->generator->supports($config));
+        self::assertTrue($this->generator->supports($this->createConfiguration()));
     }
 
-    public function testSupportsReturnsFalseForGitlab(): void
+    public function testDoesNotSupportWhenCiExcluded(): void
     {
-        $config = $this->createConfiguration(ciProvider: 'gitlab');
-
-        self::assertFalse($this->generator->supports($config));
-    }
-
-    public function testSupportsReturnsFalseForNone(): void
-    {
-        $config = $this->createConfiguration(ciProvider: 'none');
-
-        self::assertFalse($this->generator->supports($config));
+        self::assertFalse($this->generator->supports($this->createConfiguration(includeCi: false)));
     }
 
     public function testGenerateReturnsTwoFiles(): void
     {
-        $config = $this->createConfiguration(ciProvider: 'github');
+        $config = $this->createConfiguration();
 
         $files = $this->generator->generate($config);
 
@@ -61,7 +54,7 @@ final class GitHubActionsGeneratorTest extends TestCase
 
     public function testDockerfileIsIdenticalToGitlab(): void
     {
-        $config = $this->createConfiguration(ciProvider: 'github');
+        $config = $this->createConfiguration();
 
         $files = $this->generator->generate($config);
 
@@ -72,7 +65,7 @@ final class GitHubActionsGeneratorTest extends TestCase
 
     public function testCiContainsBuildImageJob(): void
     {
-        $config = $this->createConfiguration(ciProvider: 'github');
+        $config = $this->createConfiguration();
 
         $files = $this->generator->generate($config);
 
@@ -83,7 +76,7 @@ final class GitHubActionsGeneratorTest extends TestCase
 
     public function testCiContainsPackagesWritePermission(): void
     {
-        $config = $this->createConfiguration(ciProvider: 'github');
+        $config = $this->createConfiguration();
 
         $files = $this->generator->generate($config);
 
@@ -92,7 +85,7 @@ final class GitHubActionsGeneratorTest extends TestCase
 
     public function testCiDoesNotContainSetupPhp(): void
     {
-        $config = $this->createConfiguration(ciProvider: 'github');
+        $config = $this->createConfiguration();
 
         $files = $this->generator->generate($config);
 
@@ -101,7 +94,7 @@ final class GitHubActionsGeneratorTest extends TestCase
 
     public function testCiJobsUseContainer(): void
     {
-        $config = $this->createConfiguration(ciProvider: 'github');
+        $config = $this->createConfiguration();
 
         $files = $this->generator->generate($config);
 
@@ -112,7 +105,7 @@ final class GitHubActionsGeneratorTest extends TestCase
 
     public function testCiWithDatabaseUsesDatabaseHostname(): void
     {
-        $config = $this->createConfiguration(ciProvider: 'github', databaseType: 'mariadb', databaseVersion: '11.4');
+        $config = $this->createConfiguration(databaseVersion: '11.4');
 
         $files = $this->generator->generate($config);
 
@@ -123,31 +116,39 @@ final class GitHubActionsGeneratorTest extends TestCase
 
     public function testCiWithDatabaseDoesNotExposePorts(): void
     {
-        $config = $this->createConfiguration(ciProvider: 'github', databaseType: 'mariadb', databaseVersion: '11.4');
+        $config = $this->createConfiguration(databaseVersion: '11.4');
 
         $files = $this->generator->generate($config);
 
         self::assertStringNotContainsString('ports:', $files['.github/workflows/ci.yml']);
     }
 
-    public function testCiWithPostgresqlDatabase(): void
+    public function testCiWithMariaDbUsesHealthcheckScriptAndPdoMysql(): void
     {
-        $config = $this->createConfiguration(ciProvider: 'github', databaseType: 'postgresql', databaseVersion: '17');
+        $files = $this->generator->generate($this->createConfiguration(databaseVersion: '11.8'));
 
-        $files = $this->generator->generate($config);
+        $workflow = Yaml::parse($files['.github/workflows/ci.yml']);
+        self::assertSame('mariadb:11.8', self::dig($workflow, 'jobs', 'test', 'services', 'database', 'image'));
+        $options = self::dig($workflow, 'jobs', 'test', 'services', 'database', 'options');
+        self::assertIsString($options);
+        self::assertStringContainsString('--health-cmd="healthcheck.sh --connect --innodb_initialized"', $options);
+        self::assertStringContainsString('mysql://root@database:3306/app?serverVersion=11.8-MariaDB', $files['.github/workflows/ci.yml']);
 
-        $ci = $files['.github/workflows/ci.yml'];
-        self::assertStringContainsString('postgres:17', $ci);
-        self::assertStringContainsString('pg_isready', $ci);
+        self::assertStringContainsString('pdo_mysql', $files['.github/ci/Dockerfile']);
+    }
 
-        $dockerfile = $files['.github/ci/Dockerfile'];
-        self::assertStringContainsString('pdo_pgsql', $dockerfile);
-        self::assertStringContainsString('libpq-dev', $dockerfile);
+    public function testCiWithoutDatabaseHasNoDatabaseService(): void
+    {
+        $files = $this->generator->generate($this->createConfiguration());
+
+        $workflow = Yaml::parse($files['.github/workflows/ci.yml']);
+        self::assertArrayNotHasKey('services', self::digArray($workflow, 'jobs', 'test'));
+        self::assertStringNotContainsString('pdo_mysql', $files['.github/ci/Dockerfile']);
     }
 
     public function testCiWithSymfonyHasLintJob(): void
     {
-        $config = $this->createConfiguration(ciProvider: 'github', isSymfony: true);
+        $config = $this->createConfiguration(isSymfony: true);
 
         $files = $this->generator->generate($config);
 
@@ -159,7 +160,7 @@ final class GitHubActionsGeneratorTest extends TestCase
 
     public function testCiWithoutSymfonyHasNoLintJob(): void
     {
-        $config = $this->createConfiguration(ciProvider: 'github', isSymfony: false);
+        $config = $this->createConfiguration(isSymfony: false);
 
         $files = $this->generator->generate($config);
 
@@ -168,7 +169,7 @@ final class GitHubActionsGeneratorTest extends TestCase
 
     public function testCiContainsGhcrImage(): void
     {
-        $config = $this->createConfiguration(ciProvider: 'github', phpVersion: '8.4');
+        $config = $this->createConfiguration(phpVersion: '8.4');
 
         $files = $this->generator->generate($config);
 
@@ -177,13 +178,22 @@ final class GitHubActionsGeneratorTest extends TestCase
 
     public function testCiJobsNeedBuildImage(): void
     {
-        $config = $this->createConfiguration(ciProvider: 'github');
+        $config = $this->createConfiguration();
 
         $files = $this->generator->generate($config);
 
         $ci = $files['.github/workflows/ci.yml'];
         self::assertStringContainsString('needs: [build-image]', $ci);
         self::assertStringContainsString('needs: [build-image, build]', $ci);
+    }
+
+    public function testCiAuditsLockedDependencies(): void
+    {
+        $config = $this->createConfiguration();
+
+        $files = $this->generator->generate($config);
+
+        self::assertStringContainsString('composer audit --locked --abandoned=report', $files['.github/workflows/ci.yml']);
     }
 
     public function testGetTargetFilesReturnsBothFiles(): void
@@ -194,12 +204,11 @@ final class GitHubActionsGeneratorTest extends TestCase
     }
 
     private function createConfiguration(
-        string $ciProvider = 'github',
+        bool $includeCi = true,
         string $phpVersion = '8.4',
         bool $isSymfony = true,
         bool $includePhpCsFixer = true,
         bool $includePhpStan = true,
-        ?string $databaseType = null,
         ?string $databaseVersion = null,
     ): Configuration {
         return new Configuration(
@@ -207,9 +216,7 @@ final class GitHubActionsGeneratorTest extends TestCase
             phpVersion: $phpVersion,
             phpstanLevel: 9,
             isSymfonyProject: $isSymfony,
-            symfonyVersion: '8.0',
-            ciProvider: $ciProvider,
-            devEnvironment: 'local',
+            includeCi: $includeCi,
             includeMakefile: false,
             includePhpCsFixer: $includePhpCsFixer,
             includePhpStan: $includePhpStan,
@@ -219,7 +226,6 @@ final class GitHubActionsGeneratorTest extends TestCase
             testsPath: 'tests',
             outputDir: '.',
             conflictResolution: ConflictResolution::ASK,
-            databaseType: $databaseType,
             databaseVersion: $databaseVersion,
         );
     }

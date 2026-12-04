@@ -42,16 +42,14 @@ final class CiUpdateCommand extends Command
         $outputDir = realpath($outputDir) ?: $outputDir;
 
         $detector = new ProjectDetector($outputDir);
-        $providers = $detector->detectCiProviders();
-
-        if ([] === $providers) {
-            $io->error('No existing CI configuration detected. Use ci:add to add a new CI provider.');
+        if (!$detector->hasGitHubCi()) {
+            $io->error('No GitHub Actions CI configuration detected. Use ci:add to add it.');
 
             return Command::FAILURE;
         }
 
         $helper = new CiCommandHelper();
-        $files = $helper->generateCiFiles($input, $outputDir, $detector, $providers);
+        $files = $helper->generateCiFiles($input, $outputDir, $detector);
 
         $writtenCount = 0;
         foreach ($files as $relativePath => $content) {
@@ -68,11 +66,7 @@ final class CiUpdateCommand extends Command
         }
 
         $io->newLine();
-        $io->success(sprintf(
-            'CI configuration updated for %s. %d files written.',
-            implode(', ', $providers),
-            $writtenCount,
-        ));
+        $io->success(sprintf('GitHub Actions CI configuration updated. %d files written.', $writtenCount));
 
         return Command::SUCCESS;
     }

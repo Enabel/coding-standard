@@ -20,11 +20,10 @@ vendor/bin/coding-standard init
 
 You'll be prompted to configure:
 - Project name and PHP version
-- Symfony version (if applicable)
-- MariaDB version (MariaDB is the only database offered for new projects)
+- Symfony project or not (detected from `composer.json`)
+- MariaDB version (MariaDB is the only database supported)
 - Code quality tools (PHP-CS-Fixer, PHPStan, Rector, PHPUnit)
-- CI provider (GitLab CI, GitHub Actions, Azure DevOps)
-- Development environment (Symfony CLI, Docker Compose, Local PHP)
+- GitHub Actions CI
 
 ### Non-Interactive Mode
 
@@ -33,10 +32,9 @@ Use CLI options for automated setup:
 ```bash
 vendor/bin/coding-standard init \
     --project-name=my-project \
-    --php-version=8.4 \
-    --symfony=8.0 \
+    --php-version=8.5 \
+    --symfony \
     --database-version=11.8 \
-    --ci=gitlab \
     --no-interaction
 ```
 
@@ -45,17 +43,16 @@ vendor/bin/coding-standard init \
 | Option | Description | Default |
 |--------|-------------|---------|
 | `--project-name` | Project name | Current directory name |
-| `--php-version` | PHP version (8.4, 8.5) | 8.4 |
-| `--symfony` | Symfony version (7.4, 8.0) or "no" | no |
+| `--php-version` | PHP version (8.4, 8.5) | 8.5 |
+| `--symfony` / `--no-symfony` | Symfony project | detected from `composer.json` |
 | `--database` / `--no-database` | Configure a MariaDB database (Symfony projects only) | yes |
 | `--database-version` | MariaDB version (12.3, 11.8, 11.4) | 11.8 |
-| `--ci` | CI provider (gitlab, github, azure, none) | none |
+| `--ci` / `--no-ci` | Include GitHub Actions CI | yes |
 | `--php-cs-fixer` / `--no-php-cs-fixer` | Include PHP-CS-Fixer | yes |
 | `--phpstan` / `--no-phpstan` | Include PHPStan | yes |
 | `--phpstan-level` | PHPStan level (6-9 or max) | max |
 | `--rector` / `--no-rector` | Include Rector | yes |
 | `--phpunit` / `--no-phpunit` | Include PHPUnit config | yes |
-| `--dev-env` | Development environment (symfony-cli, docker, local) | symfony-cli |
 | `--makefile` / `--no-makefile` | Include Makefile | yes |
 | `--src-path` | Source directory path | src |
 | `--tests-path` | Tests directory path | tests |
@@ -77,40 +74,39 @@ vendor/bin/coding-standard init \
 | `tools/phpstan/composer.json` | Isolated PHPStan dependencies |
 | `tools/rector/composer.json` | Isolated Rector dependencies |
 
-### CI/CD Pipelines
+### CI
 
 | File | Description |
 |------|-------------|
-| `.gitlab-ci.yml` | GitLab CI pipeline |
-| `.github/workflows/ci.yml` | GitHub Actions workflow |
-| `azure-pipelines.yml` | Azure DevOps pipeline |
+| `.github/workflows/ci.yml` | GitHub Actions workflow (validate, audit, lint, analyze, test) |
+| `.github/ci/Dockerfile` | CI image, built and pushed to GHCR |
+
+Update an existing project's CI with `vendor/bin/coding-standard ci:update`, or add it with `ci:add`.
+Both detect the PHP version, the tools and the MariaDB version (`compose.yaml`) of the project.
 
 ### Development Environment
 
+Symfony projects run with the Symfony CLI web server; Docker Compose only provides the services.
+
 | File | Description |
 |------|-------------|
-| `compose.yaml` | Docker Compose services |
-| `compose.override.yaml` | Docker Compose local overrides |
-| `Dockerfile` | PHP container (docker env only) |
+| `compose.yaml` | Services: MariaDB, Redis |
+| `compose.override.yaml` | Local ports, Mailpit, phpMyAdmin |
+| `.symfony.local.yaml` | Symfony CLI: starts Docker Compose and the Messenger worker |
 | `Makefile` | Development commands |
-| `composer-scripts.json` | Composer scripts configuration |
 
 ## Database Support
 
-**New projects always use MariaDB.** Only versions still supported by
+**MariaDB is the only database supported.** Only versions still supported by
 [Upsun](https://developer.upsun.com/docs/add-services/mysql) are offered:
 
 | Versions | Default |
 |----------|---------|
 | 12.3, 11.8, 11.4 | 11.8 (LTS — 12.3 is a short-term rolling release) |
 
-MySQL and PostgreSQL are not offered by `init`, but `ci:add` and `ci:update` still detect them in an
-existing `compose.yaml` and generate the matching pipeline (MySQL 8.4, PostgreSQL 18 to 14).
-
 When a database is configured:
-- CI pipelines include a database service container
-- Correct PHP extensions are installed (pdo_mysql or pdo_pgsql)
-- DATABASE_URL is configured for Doctrine
+- the CI workflow includes a MariaDB service container and installs `pdo_mysql`
+- `DATABASE_URL` is set for Doctrine in CI; locally the Symfony CLI exposes it from Docker Compose
 
 ## Post-Installation
 
@@ -130,15 +126,14 @@ Or use the Makefile:
 make install
 ```
 
-### 2. Configure Database Connection (Symfony projects)
+### 2. Start the Environment (Symfony projects)
 
-If you configured a database, you need to set the `DATABASE_URL` environment variable in your `.env.local` file:
-
-```dotenv
-DATABASE_URL="mysql://user:password@127.0.0.1:3306/my_database?serverVersion=11.8-MariaDB"
+```bash
+make run    # docker compose up -d && symfony server:start -d
 ```
 
-> **Note:** The CI pipelines are pre-configured with test database credentials. The `DATABASE_URL` in CI uses `db` as the database name because Symfony automatically appends `_test` suffix in test environment.
+The Symfony CLI reads the Docker Compose services and exposes `DATABASE_URL`, `REDIS_URL` and
+`MAILER_DSN` to the application: no `.env.local` is needed for them.
 
 ## Available Make Commands
 
@@ -146,6 +141,7 @@ DATABASE_URL="mysql://user:password@127.0.0.1:3306/my_database?serverVersion=11.
 |---------|-------------|
 | `make help` | Show available commands |
 | `make install` | Install all dependencies |
+| `make run` | Start Docker services and the Symfony server |
 | `make lint` | Run all linters |
 | `make analyze` | Run static analysis |
 | `make test` | Run tests |
