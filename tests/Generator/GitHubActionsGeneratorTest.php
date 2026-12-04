@@ -52,7 +52,7 @@ final class GitHubActionsGeneratorTest extends TestCase
         self::assertArrayHasKey('.github/ci/Dockerfile', $files);
     }
 
-    public function testDockerfileIsIdenticalToGitlab(): void
+    public function testDockerfileProvidesPhpPcovAndComposer(): void
     {
         $config = $this->createConfiguration();
 
@@ -61,6 +61,20 @@ final class GitHubActionsGeneratorTest extends TestCase
         self::assertStringContainsString('php:8.4-cli', $files['.github/ci/Dockerfile']);
         self::assertStringContainsString('pcov', $files['.github/ci/Dockerfile']);
         self::assertStringContainsString('composer', $files['.github/ci/Dockerfile']);
+    }
+
+    public function testCiRunsPhpUnitFromBinForSymfony(): void
+    {
+        $files = $this->generator->generate($this->createConfiguration(isSymfony: true));
+
+        self::assertStringContainsString('run: bin/phpunit --testdox', $files['.github/workflows/ci.yml']);
+    }
+
+    public function testCiRunsPhpUnitFromVendorForLibraries(): void
+    {
+        $files = $this->generator->generate($this->createConfiguration(isSymfony: false));
+
+        self::assertStringContainsString('run: vendor/bin/phpunit --testdox', $files['.github/workflows/ci.yml']);
     }
 
     public function testCiContainsBuildImageJob(): void

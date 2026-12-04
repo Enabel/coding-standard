@@ -1,10 +1,10 @@
 # Executables
-DOCKER      = docker compose
 SYMFONY_CLI = symfony
 PHP         = $(SYMFONY_CLI) php
 COMPOSER    = $(SYMFONY_CLI) composer
 <?php if ($isSymfony): ?>
 SYMFONY     = $(SYMFONY_CLI) console
+DOCKER      = docker compose
 <?php endif; ?>
 
 # Misc
@@ -16,13 +16,18 @@ help: ## Display this help
 	@grep -E '(^[a-zA-Z_-]+:.*?##.*$$)|(^##)' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[32m%-20s\033[0m %s\n", $$1, $$2}' | sed -e 's/\[32m##/[33m/'
 
 ## —— Project —————————————————————————————————————————————————————————————
+<?php if ($isSymfony): ?>
 .PHONY: install run abort restart
+<?php else: ?>
+.PHONY: install
+<?php endif; ?>
 
 install: ## Install project dependencies
 	$(COMPOSER) install
 <?php if ($isSymfony): ?>
 	$(SYMFONY) doctrine:migrations:migrate --no-interaction --allow-no-migration
 <?php endif; ?>
+<?php if ($isSymfony): ?>
 
 run: ## Start Symfony server and Docker services
 	$(DOCKER) up -d
@@ -33,6 +38,7 @@ abort: ## Stop Symfony server and Docker services
 	$(DOCKER) down
 
 restart: abort run ## Restart all services
+<?php endif; ?>
 
 ## —— Composer ————————————————————————————————————————————————————————————
 .PHONY: composer-install composer-update composer-validate

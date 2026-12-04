@@ -8,9 +8,9 @@
         "php-cs-fixer",
         "phpstan",
         "rector",
-        "docker",
-        "gitlab-ci",
-        "github-actions"
+        "github-actions",
+        "mariadb",
+        "symfony-cli"
     ],
     "authors": [
         {

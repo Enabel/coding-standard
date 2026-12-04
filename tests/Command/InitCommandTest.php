@@ -111,6 +111,17 @@ final class InitCommandTest extends TestCase
         self::assertStringContainsString("$(PHP) vendor/bin/phpunit\n\ntest-coverage:", $makefile);
     }
 
+    public function testMakefileHasNoServerTargetsForLibraries(): void
+    {
+        $this->executeCommand(['--no-symfony' => true]);
+
+        $makefile = (string) file_get_contents($this->tempDir . '/Makefile');
+        self::assertStringNotContainsString('run:', $makefile);
+        self::assertStringNotContainsString('docker compose', $makefile);
+        self::assertStringNotContainsString('server:start', $makefile);
+        self::assertStringContainsString('install:', $makefile);
+    }
+
     public function testMakefileRunsPhpUnitFromBinForSymfony(): void
     {
         $this->executeCommand(['--symfony' => true]);

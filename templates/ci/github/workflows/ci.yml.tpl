@@ -197,7 +197,7 @@ jobs:
 
 <?php endif; ?>
       - name: Run tests
-        run: bin/phpunit --testdox
+        run: <?= $isSymfony ? 'bin/phpunit' : 'vendor/bin/phpunit' ?> --testdox
 <?php if ($hasDatabase): ?>
         env:
           DATABASE_URL: "<?= $databaseUrl ?>"
