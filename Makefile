@@ -68,10 +68,10 @@ fix: csf-fix ## Fix code style issues
 .PHONY: test test-coverage
 
 test: ## Run PHPUnit tests
-	$(SYMFONY_CLI) php bin/phpunit
+	$(SYMFONY_CLI) php vendor/bin/phpunit
 
 test-coverage: ## Run tests with coverage report
-	$(SYMFONY_CLI) php bin/phpunit --coverage-html var/coverage --coverage-text
+	$(SYMFONY_CLI) php vendor/bin/phpunit --coverage-html var/coverage --coverage-text
 
 ## —— CI ——————————————————————————————————————————————————————————————————
 .PHONY: ci qa

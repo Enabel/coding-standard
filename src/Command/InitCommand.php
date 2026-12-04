@@ -16,12 +16,10 @@ use Enabel\CodingStandard\Config\ConflictResolution;
 use Enabel\CodingStandard\Detector\ExistingConfigDetector;
 use Enabel\CodingStandard\Detector\ProjectDetector;
 use Enabel\CodingStandard\Generator\AgentsMdGenerator;
-use Enabel\CodingStandard\Generator\AzureDevOpsGenerator;
 use Enabel\CodingStandard\Generator\ComposerScriptsGenerator;
 use Enabel\CodingStandard\Generator\DockerComposeGenerator;
 use Enabel\CodingStandard\Generator\GeneratorInterface;
 use Enabel\CodingStandard\Generator\GitHubActionsGenerator;
-use Enabel\CodingStandard\Generator\GitLabCiGenerator;
 use Enabel\CodingStandard\Generator\MakefileGenerator;
 use Enabel\CodingStandard\Generator\PhpCsFixerGenerator;
 use Enabel\CodingStandard\Generator\PhpStanGenerator;
@@ -50,7 +48,7 @@ final class InitCommand extends Command
             // Project settings
             ->addOption('project-name', null, InputOption::VALUE_REQUIRED, 'Project name')
             ->addOption('php-version', null, InputOption::VALUE_REQUIRED, 'PHP version (8.4, 8.5)', Configuration::DEFAULT_PHP_VERSION)
-            ->addOption('symfony', null, InputOption::VALUE_REQUIRED, 'Symfony version (7.4, 8.0) or "no"', 'no')
+            ->addOption('symfony', null, InputOption::VALUE_NEGATABLE, 'Symfony project (detected from composer.json by default)')
 
             // Tool selection
             ->addOption('php-cs-fixer', null, InputOption::VALUE_NEGATABLE, 'Include PHP-CS-Fixer', true)
@@ -60,13 +58,12 @@ final class InitCommand extends Command
             ->addOption('phpunit', null, InputOption::VALUE_NEGATABLE, 'Include PHPUnit config', true)
 
             // Infrastructure
-            ->addOption('ci', null, InputOption::VALUE_REQUIRED, 'CI provider (gitlab, github, azure, none)', 'none')
-            ->addOption('dev-env', null, InputOption::VALUE_REQUIRED, 'Development environment (symfony-cli, docker, local)', 'symfony-cli')
+            ->addOption('ci', null, InputOption::VALUE_NEGATABLE, 'Include GitHub Actions CI', true)
             ->addOption('makefile', null, InputOption::VALUE_NEGATABLE, 'Include Makefile', true)
 
             // Database
             ->addOption('database', null, InputOption::VALUE_NEGATABLE, 'Configure a MariaDB database (Symfony projects only)', true)
-            ->addOption('database-version', null, InputOption::VALUE_REQUIRED, 'MariaDB version (12.3, 11.8, 11.4)')
+            ->addOption('database-version', null, InputOption::VALUE_REQUIRED, sprintf('MariaDB version (%s)', implode(', ', Configuration::MARIADB_VERSIONS)))
             ->addOption('db-admin', null, InputOption::VALUE_NEGATABLE, 'Include phpMyAdmin', true)
             ->addOption('foundry', null, InputOption::VALUE_NEGATABLE, 'Include Foundry & DAMA DoctrineTestBundle', true)
 
@@ -117,9 +114,7 @@ final class InitCommand extends Command
             phpVersion: $config->phpVersion,
             phpstanLevel: $config->phpstanLevel,
             isSymfonyProject: $config->isSymfonyProject,
-            symfonyVersion: $config->symfonyVersion,
-            ciProvider: $config->ciProvider,
-            devEnvironment: $config->devEnvironment,
+            includeCi: $config->includeCi,
             includeMakefile: $config->includeMakefile,
             includePhpCsFixer: $config->includePhpCsFixer,
             includePhpStan: $config->includePhpStan,
@@ -129,7 +124,6 @@ final class InitCommand extends Command
             testsPath: $config->testsPath,
             outputDir: $config->outputDir,
             conflictResolution: $conflictResolution,
-            databaseType: $config->databaseType,
             databaseVersion: $config->databaseVersion,
             includeDbAdmin: $config->includeDbAdmin,
             includeFoundry: $config->includeFoundry,
@@ -229,21 +223,12 @@ final class InitCommand extends Command
             $phpVersion = $projectDetector->getPhpVersion();
         }
 
+        // Auto-detect Symfony when neither --symfony nor --no-symfony is passed
         $symfony = $input->getOption('symfony');
-        // Auto-detect Symfony when --symfony wasn't explicitly passed
-        if (!$input->hasParameterOption('--symfony') && $projectDetector->isSymfonyProject()) {
-            $symfony = $projectDetector->getSymfonyVersion() ?? '8.0';
-        }
-        $isSymfony = is_string($symfony) && 'no' !== $symfony;
-        $symfonyVersion = $isSymfony ? $symfony : null;
+        $isSymfony = is_bool($symfony) ? $symfony : $projectDetector->isSymfonyProject();
 
         $phpstanLevel = $input->getOption('phpstan-level');
         $phpstanLevel = 'max' === $phpstanLevel ? 9 : (is_numeric($phpstanLevel) ? (int) $phpstanLevel : 9);
-
-        $ciProvider = $input->getOption('ci');
-        if (!is_string($ciProvider)) {
-            $ciProvider = 'none';
-        }
 
         $srcPath = $input->getOption('src-path');
         if (!is_string($srcPath)) {
@@ -255,22 +240,15 @@ final class InitCommand extends Command
             $testsPath = 'tests';
         }
 
-        // New projects always use MariaDB; --no-database skips the database entirely
+        // MariaDB is the only database; --no-database skips it entirely
         $withDatabase = $isSymfony && false !== $input->getOption('database');
-        $databaseType = $withDatabase ? Configuration::DEFAULT_DATABASE_TYPE : null;
 
-        $databaseVersion = $input->getOption('database-version');
-        $databaseVersion = is_string($databaseVersion) && '' !== $databaseVersion ? $databaseVersion : null;
-
+        $databaseVersion = null;
         if ($withDatabase) {
-            $databaseVersion ??= Configuration::getDefaultDatabaseVersion(Configuration::DEFAULT_DATABASE_TYPE);
-        } else {
-            $databaseVersion = null;
-        }
-
-        $devEnv = $input->getOption('dev-env');
-        if (!is_string($devEnv) || !isset(Configuration::DEV_ENVIRONMENTS[$devEnv])) {
-            $devEnv = 'symfony-cli';
+            $databaseVersion = $input->getOption('database-version');
+            $databaseVersion = is_string($databaseVersion) && '' !== $databaseVersion
+                ? $databaseVersion
+                : Configuration::DEFAULT_MARIADB_VERSION;
         }
 
         $includeDbAdmin = $withDatabase && (bool) $input->getOption('db-admin');
@@ -281,9 +259,7 @@ final class InitCommand extends Command
             phpVersion: $phpVersion,
             phpstanLevel: $phpstanLevel,
             isSymfonyProject: $isSymfony,
-            symfonyVersion: $symfonyVersion,
-            ciProvider: $ciProvider,
-            devEnvironment: $devEnv,
+            includeCi: (bool) $input->getOption('ci'),
             includeMakefile: (bool) $input->getOption('makefile'),
             includePhpCsFixer: (bool) $input->getOption('php-cs-fixer'),
             includePhpStan: (bool) $input->getOption('phpstan'),
@@ -293,7 +269,6 @@ final class InitCommand extends Command
             testsPath: $testsPath,
             outputDir: $outputDir,
             conflictResolution: ConflictResolution::ASK,
-            databaseType: $databaseType,
             databaseVersion: $databaseVersion,
             includeDbAdmin: $includeDbAdmin,
             includeFoundry: $includeFoundry,
@@ -313,9 +288,7 @@ final class InitCommand extends Command
             new ToolsGitIgnoreGenerator($renderer),
             new DockerComposeGenerator($renderer),
             new MakefileGenerator($renderer),
-            new GitLabCiGenerator($renderer),
             new GitHubActionsGenerator($renderer),
-            new AzureDevOpsGenerator($renderer),
             new ComposerScriptsGenerator($renderer),
             new AgentsMdGenerator($renderer),
         ];
@@ -350,16 +323,10 @@ final class InitCommand extends Command
             $steps[] = '';
         }
 
-        if ($config->hasDatabase() && !$config->usesDocker()) {
-            $steps[] = 'Configure your database connection in .env.local:';
-            $steps[] = sprintf('  DATABASE_URL="%s"', $this->getExampleDatabaseUrl($config));
-            $steps[] = '';
-        }
-
-        if ('symfony-cli' === $config->devEnvironment) {
-            $steps[] = 'Start Symfony server: symfony server:start -d';
-        } elseif ('docker' === $config->devEnvironment) {
-            $steps[] = 'Start Docker: docker compose up -d';
+        if ($config->isSymfonyProject) {
+            $steps[] = $config->includeMakefile
+                ? 'Start Docker services and Symfony server: make run'
+                : 'Start Docker services and Symfony server: docker compose up -d && symfony server:start -d';
         }
 
         if ($config->includeMakefile) {
@@ -369,13 +336,5 @@ final class InitCommand extends Command
         foreach ($steps as $step) {
             $io->writeln('  ' . $step);
         }
-    }
-
-    private function getExampleDatabaseUrl(Configuration $config): string
-    {
-        return sprintf(
-            'mysql://user:password@127.0.0.1:3306/my_database?serverVersion=%s-MariaDB',
-            $config->databaseVersion,
-        );
     }
 }

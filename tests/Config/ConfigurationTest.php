@@ -53,122 +53,48 @@ final class ConfigurationTest extends TestCase
         self::assertFalse($config->hasAnyTool());
     }
 
-    public function testHasAnyCiReturnsTrueWhenCiProviderSet(): void
+    public function testHasDatabaseReturnsTrueWhenVersionSet(): void
     {
-        $config = $this->createConfiguration(ciProvider: 'github');
-
-        self::assertTrue($config->hasAnyCi());
-    }
-
-    public function testHasAnyCiReturnsFalseWhenCiProviderIsNone(): void
-    {
-        $config = $this->createConfiguration(ciProvider: 'none');
-
-        self::assertFalse($config->hasAnyCi());
-    }
-
-    #[DataProvider('defaultDatabaseVersionProvider')]
-    public function testGetDefaultDatabaseVersion(string $databaseType, string $expected): void
-    {
-        self::assertSame($expected, Configuration::getDefaultDatabaseVersion($databaseType));
-    }
-
-    /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function defaultDatabaseVersionProvider(): iterable
-    {
-        yield 'mariadb' => ['mariadb', '11.8'];
-        yield 'mysql' => ['mysql', '8.4'];
-        yield 'postgresql' => ['postgresql', '18'];
-    }
-
-    public function testGetDefaultDatabaseVersionReturnsNullForUnknownType(): void
-    {
-        self::assertNull(Configuration::getDefaultDatabaseVersion('sqlite'));
-    }
-
-    public function testHasDatabaseReturnsTrueWhenBothTypeAndVersionSet(): void
-    {
-        $config = $this->createConfiguration(databaseType: 'mysql', databaseVersion: '8.4');
+        $config = $this->createConfiguration(databaseVersion: '11.8');
 
         self::assertTrue($config->hasDatabase());
     }
 
-    public function testHasDatabaseReturnsFalseWhenTypeIsNull(): void
-    {
-        $config = $this->createConfiguration(databaseVersion: '8.4');
-
-        self::assertFalse($config->hasDatabase());
-    }
-
     public function testHasDatabaseReturnsFalseWhenVersionIsNull(): void
     {
-        $config = $this->createConfiguration(databaseType: 'mysql');
+        $config = $this->createConfiguration();
 
         self::assertFalse($config->hasDatabase());
     }
 
-    #[DataProvider('databaseImageProvider')]
-    public function testGetDatabaseImage(?string $type, ?string $version, string $expected): void
+    #[DataProvider('databaseProvider')]
+    public function testMariaDbImageAndUrl(?string $version, string $image, string $url): void
     {
-        $config = $this->createConfiguration(databaseType: $type, databaseVersion: $version);
+        $config = $this->createConfiguration(databaseVersion: $version);
 
-        self::assertSame($expected, $config->getDatabaseImage());
+        self::assertSame($image, $config->getDatabaseImage());
+        self::assertSame($url, $config->getDatabaseUrl());
     }
 
     /**
-     * @return iterable<string, array{?string, ?string, string}>
+     * @return iterable<string, array{?string, string, string}>
      */
-    public static function databaseImageProvider(): iterable
+    public static function databaseProvider(): iterable
     {
-        yield 'mariadb' => ['mariadb', '11.8', 'mariadb:11.8'];
-        yield 'mysql' => ['mysql', '8.4', 'mysql:8.4'];
-        yield 'postgresql' => ['postgresql', '18', 'postgres:18'];
-        yield 'no database' => [null, null, ''];
+        yield 'mariadb' => ['11.8', 'mariadb:11.8', 'mysql://root@127.0.0.1:3306/app?serverVersion=11.8-MariaDB'];
+        yield 'no database' => [null, '', ''];
     }
 
-    #[DataProvider('databasePortProvider')]
-    public function testGetDatabasePort(?string $type, int $expected): void
+    public function testGetDatabaseUrlUsesGivenHost(): void
     {
-        $config = $this->createConfiguration(databaseType: $type);
+        $config = $this->createConfiguration(databaseVersion: '12.3');
 
-        self::assertSame($expected, $config->getDatabasePort());
+        self::assertSame('mysql://root@database:3306/app?serverVersion=12.3-MariaDB', $config->getDatabaseUrl('database'));
     }
 
-    /**
-     * @return iterable<string, array{?string, int}>
-     */
-    public static function databasePortProvider(): iterable
+    public function testGetDatabaseEnvVars(): void
     {
-        yield 'mariadb' => ['mariadb', 3306];
-        yield 'mysql' => ['mysql', 3306];
-        yield 'postgresql' => ['postgresql', 5432];
-        yield 'null' => [null, 3306];
-    }
-
-    #[DataProvider('databaseUrlProvider')]
-    public function testGetDatabaseUrl(?string $type, ?string $version, string $expected): void
-    {
-        $config = $this->createConfiguration(databaseType: $type, databaseVersion: $version);
-
-        self::assertSame($expected, $config->getDatabaseUrl());
-    }
-
-    /**
-     * @return iterable<string, array{?string, ?string, string}>
-     */
-    public static function databaseUrlProvider(): iterable
-    {
-        yield 'mariadb' => ['mariadb', '11.8', 'mysql://root@127.0.0.1:3306/app?serverVersion=11.8-MariaDB'];
-        yield 'mysql' => ['mysql', '8.4', 'mysql://root@127.0.0.1:3306/app?serverVersion=8.4'];
-        yield 'postgresql' => ['postgresql', '18', 'postgresql://root@127.0.0.1:5432/app?serverVersion=18'];
-        yield 'no database' => [null, null, ''];
-    }
-
-    public function testGetDatabaseEnvVarsForMysql(): void
-    {
-        $config = $this->createConfiguration(databaseType: 'mysql', databaseVersion: '8.4');
+        $config = $this->createConfiguration(databaseVersion: '11.8');
 
         $expected = [
             'MYSQL_DATABASE' => 'app',
@@ -179,36 +105,14 @@ final class ConfigurationTest extends TestCase
         self::assertSame($expected, $config->getDatabaseEnvVars());
     }
 
-    public function testGetDatabaseEnvVarsForPostgresql(): void
+    public function testGetDatabaseEnvVarsIsEmptyWithoutDatabase(): void
     {
-        $config = $this->createConfiguration(databaseType: 'postgresql', databaseVersion: '18');
-
-        $expected = [
-            'POSTGRES_DB' => 'app',
-            'POSTGRES_PASSWORD' => 'password123',
-            'POSTGRES_HOST_AUTH_METHOD' => 'trust',
-        ];
-
-        self::assertSame($expected, $config->getDatabaseEnvVars());
+        self::assertSame([], $this->createConfiguration()->getDatabaseEnvVars());
     }
 
-    #[DataProvider('phpDatabaseExtensionProvider')]
-    public function testGetPhpDatabaseExtension(?string $type, string $expected): void
+    public function testDefaultMariaDbVersionIsOffered(): void
     {
-        $config = $this->createConfiguration(databaseType: $type);
-
-        self::assertSame($expected, $config->getPhpDatabaseExtension());
-    }
-
-    /**
-     * @return iterable<string, array{?string, string}>
-     */
-    public static function phpDatabaseExtensionProvider(): iterable
-    {
-        yield 'mariadb' => ['mariadb', 'mysql'];
-        yield 'mysql' => ['mysql', 'mysql'];
-        yield 'postgresql' => ['postgresql', 'pgsql'];
-        yield 'null' => [null, 'mysql'];
+        self::assertContains(Configuration::DEFAULT_MARIADB_VERSION, Configuration::MARIADB_VERSIONS);
     }
 
     private function createConfiguration(
@@ -216,9 +120,7 @@ final class ConfigurationTest extends TestCase
         string $phpVersion = '8.2',
         int $phpstanLevel = 5,
         bool $isSymfonyProject = false,
-        ?string $symfonyVersion = null,
-        string $ciProvider = 'none',
-        string $devEnvironment = 'local',
+        bool $includeCi = false,
         bool $includeMakefile = false,
         bool $includePhpCsFixer = false,
         bool $includePhpStan = false,
@@ -228,7 +130,6 @@ final class ConfigurationTest extends TestCase
         string $testsPath = 'tests',
         string $outputDir = '.',
         ConflictResolution $conflictResolution = ConflictResolution::ASK,
-        ?string $databaseType = null,
         ?string $databaseVersion = null,
         bool $includeFoundry = false,
     ): Configuration {
@@ -237,9 +138,7 @@ final class ConfigurationTest extends TestCase
             phpVersion: $phpVersion,
             phpstanLevel: $phpstanLevel,
             isSymfonyProject: $isSymfonyProject,
-            symfonyVersion: $symfonyVersion,
-            ciProvider: $ciProvider,
-            devEnvironment: $devEnvironment,
+            includeCi: $includeCi,
             includeMakefile: $includeMakefile,
             includePhpCsFixer: $includePhpCsFixer,
             includePhpStan: $includePhpStan,
@@ -249,7 +148,6 @@ final class ConfigurationTest extends TestCase
             testsPath: $testsPath,
             outputDir: $outputDir,
             conflictResolution: $conflictResolution,
-            databaseType: $databaseType,
             databaseVersion: $databaseVersion,
             includeFoundry: $includeFoundry,
         );

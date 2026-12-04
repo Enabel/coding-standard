@@ -76,7 +76,7 @@ final class ComposerScriptsGenerator extends AbstractGenerator
             $scripts['rector-fix'] = 'tools/rector/vendor/bin/rector process';
         }
 
-        $scripts['test'] = 'bin/phpunit';
+        $scripts['test'] = $config->isSymfonyProject ? 'bin/phpunit' : 'vendor/bin/phpunit';
 
         $qaScripts = [];
         if ($config->includePhpCsFixer) {

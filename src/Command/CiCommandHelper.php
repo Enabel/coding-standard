@@ -14,10 +14,7 @@ namespace Enabel\CodingStandard\Command;
 use Enabel\CodingStandard\Config\Configuration;
 use Enabel\CodingStandard\Config\ConflictResolution;
 use Enabel\CodingStandard\Detector\ProjectDetector;
-use Enabel\CodingStandard\Generator\AzureDevOpsGenerator;
-use Enabel\CodingStandard\Generator\GeneratorInterface;
 use Enabel\CodingStandard\Generator\GitHubActionsGenerator;
-use Enabel\CodingStandard\Generator\GitLabCiGenerator;
 use Enabel\CodingStandard\Template\TemplateRenderer;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -29,46 +26,23 @@ final class CiCommandHelper
     {
         $command
             ->addOption('php-version', null, InputOption::VALUE_REQUIRED, 'PHP version (8.4, 8.5)')
-            ->addOption('symfony', null, InputOption::VALUE_REQUIRED, 'Symfony version (7.4, 8.0) or "no"')
-            ->addOption('database', null, InputOption::VALUE_REQUIRED, 'Database type (mariadb, mysql, postgresql), defaults to mariadb')
-            ->addOption('database-version', null, InputOption::VALUE_REQUIRED, 'Database version (defaults to the most recent supported version)')
+            ->addOption('symfony', null, InputOption::VALUE_NEGATABLE, 'Symfony project (detected from composer.json by default)')
+            ->addOption('database-version', null, InputOption::VALUE_REQUIRED, 'MariaDB version (defaults to the version detected in compose.yaml)')
             ->addOption('php-cs-fixer', null, InputOption::VALUE_NEGATABLE, 'Include PHP-CS-Fixer')
             ->addOption('phpstan', null, InputOption::VALUE_NEGATABLE, 'Include PHPStan')
             ->addOption('rector', null, InputOption::VALUE_NEGATABLE, 'Include Rector')
             ->addOption('output-dir', 'o', InputOption::VALUE_REQUIRED, 'Output directory', '.');
     }
 
-    public function buildConfiguration(InputInterface $input, string $outputDir, ProjectDetector $detector, string $ciProvider): Configuration
+    public function buildConfiguration(InputInterface $input, string $outputDir, ProjectDetector $detector): Configuration
     {
         $projectName = $detector->getProjectName() ?? basename($outputDir);
 
         $phpVersion = $this->resolveOption($input, 'php-version') ?? $detector->getPhpVersion() ?? Configuration::DEFAULT_PHP_VERSION;
 
-        $symfony = $this->resolveOption($input, 'symfony');
-        if (null === $symfony) {
-            $isSymfony = $detector->isSymfonyProject();
-            $symfonyVersion = $isSymfony ? ($detector->getSymfonyVersion() ?? '8.0') : null;
-        } else {
-            $isSymfony = 'no' !== $symfony;
-            $symfonyVersion = $isSymfony ? $symfony : null;
-        }
+        $isSymfony = $this->resolveNegatableOption($input, 'symfony') ?? $detector->isSymfonyProject();
 
-        $databaseType = $this->resolveOption($input, 'database');
-        $databaseVersion = $this->resolveOption($input, 'database-version');
-
-        if (null === $databaseType) {
-            $dbInfo = $detector->detectDatabase();
-            if (null !== $dbInfo) {
-                $databaseType = $dbInfo['type'];
-                $databaseVersion ??= $dbInfo['version'];
-            } elseif (null !== $databaseVersion) {
-                $databaseType = Configuration::DEFAULT_DATABASE_TYPE;
-            }
-        }
-
-        if (null !== $databaseType && null === $databaseVersion) {
-            $databaseVersion = Configuration::getDefaultDatabaseVersion($databaseType);
-        }
+        $databaseVersion = $this->resolveOption($input, 'database-version') ?? $detector->detectMariaDbVersion();
 
         $includePhpCsFixer = $this->resolveNegatableOption($input, 'php-cs-fixer') ?? $detector->hasPhpCsFixer();
         $includePhpStan = $this->resolveNegatableOption($input, 'phpstan') ?? $detector->hasPhpStan();
@@ -79,9 +53,7 @@ final class CiCommandHelper
             phpVersion: $phpVersion,
             phpstanLevel: 9,
             isSymfonyProject: $isSymfony,
-            symfonyVersion: $symfonyVersion,
-            ciProvider: $ciProvider,
-            devEnvironment: 'local',
+            includeCi: true,
             includeMakefile: false,
             includePhpCsFixer: $includePhpCsFixer,
             includePhpStan: $includePhpStan,
@@ -91,45 +63,18 @@ final class CiCommandHelper
             testsPath: 'tests',
             outputDir: $outputDir,
             conflictResolution: ConflictResolution::REPLACE,
-            databaseType: $databaseType,
             databaseVersion: $databaseVersion,
         );
     }
 
     /**
-     * @param list<string> $providers
-     *
      * @return array<string, string> Map of relative file paths to content
      */
-    public function generateCiFiles(InputInterface $input, string $outputDir, ProjectDetector $detector, array $providers): array
+    public function generateCiFiles(InputInterface $input, string $outputDir, ProjectDetector $detector): array
     {
-        $templateRenderer = new TemplateRenderer($this->getTemplatesPath());
-        $generators = $this->createCiGenerators($templateRenderer);
-        $files = [];
+        $generator = new GitHubActionsGenerator(new TemplateRenderer($this->getTemplatesPath()));
 
-        foreach ($providers as $provider) {
-            $config = $this->buildConfiguration($input, $outputDir, $detector, $provider);
-
-            foreach ($generators as $generator) {
-                if ($generator->supports($config)) {
-                    $files = array_merge($files, $generator->generate($config));
-                }
-            }
-        }
-
-        return $files;
-    }
-
-    /**
-     * @return list<GeneratorInterface>
-     */
-    private function createCiGenerators(TemplateRenderer $renderer): array
-    {
-        return [
-            new GitLabCiGenerator($renderer),
-            new GitHubActionsGenerator($renderer),
-            new AzureDevOpsGenerator($renderer),
-        ];
+        return $generator->generate($this->buildConfiguration($input, $outputDir, $detector));
     }
 
     private function getTemplatesPath(): string

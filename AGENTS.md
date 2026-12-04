@@ -4,7 +4,7 @@ Instructions for AI agents working on this project.
 
 ## Project Overview
 
-Enabel Coding Standard is a PHP CLI tool that generates configuration files for PHP/Symfony projects. It initializes code quality tools (PHP-CS-Fixer, PHPStan, Rector, PHPUnit), CI/CD pipelines (GitLab CI, GitHub Actions, Azure DevOps), and development environments (Docker Compose, Makefile).
+Enabel Coding Standard is a PHP CLI tool that generates configuration files for PHP/Symfony projects. It initializes code quality tools (PHP-CS-Fixer, PHPStan, Rector, PHPUnit), a GitHub Actions CI, and the development environment (Symfony CLI + Docker Compose services, Makefile).
 
 ## Language
 
@@ -31,7 +31,6 @@ vendor/bin/phpunit
 
 Before running any command, analyze the project setup (Docker, Composer, Makefile, compose.yaml) to determine how to execute PHP:
 - Symfony CLI: `symfony php ...`, `symfony console ...`
-- Docker Compose: `docker compose exec php ...`
 - Makefile: check available `make` targets first
 
 ## Architecture
@@ -52,18 +51,18 @@ Before running any command, analyze the project setup (Docker, Composer, Makefil
 
 **Generators (src/Generator/):**
 - `PhpCsFixerGenerator`, `PhpStanGenerator`, `RectorGenerator`, `PhpUnitGenerator` - Code quality tools
-- `GitLabCiGenerator`, `GitHubActionsGenerator`, `AzureDevOpsGenerator` - CI pipelines
+- `GitHubActionsGenerator` - CI pipeline (GitHub Actions is the only CI provider)
 - `DockerComposeGenerator`, `MakefileGenerator`, `ComposerScriptsGenerator` - Dev environment
 
 **Key Classes:**
-- `Configuration` - Contains database type/version constants and helper methods (`getDbServerVersion()`, `getDbPdoExtension()`)
-  - `Configuration::DEFAULT_DATABASE_TYPE` is `mariadb`: MariaDB is the only database offered for a
-    new project. `init` never asks for a database type — do not reintroduce that choice. MySQL and
-    PostgreSQL stay supported only through detection of an existing project (`ProjectDetector`,
-    `ci:add`, `ci:update`), so keep the per-type branches in `Configuration` and the templates.
-  - `DATABASE_VERSIONS` and `PHP_VERSIONS` only list versions still supported by Upsun (see the links
-    in the class docblocks); `DEFAULT_DATABASE_VERSIONS` holds the recommended one per type (latest
-    LTS, not necessarily the latest release). Check the Upsun docs before adding or removing a
+- `Configuration` - Holds all settings and the supported versions
+  - MariaDB is the only database: `databaseVersion` is the MariaDB version, `null` means no database.
+    Do not reintroduce MySQL or PostgreSQL.
+  - The dev environment is always the Symfony CLI web server with Docker Compose for the services
+    (no PHP container, no "local PHP" mode).
+  - `MARIADB_VERSIONS` and `PHP_VERSIONS` only list supported versions (see the
+    links in the class docblocks); the `DEFAULT_*` constants hold the recommended one (latest LTS for
+    MariaDB, not necessarily the latest release). Check the Upsun docs before adding or removing a
     version. `ProjectDetector::parsePhpConstraint()` deliberately still detects PHP 8.3.
 - `ConflictResolution` - Enum for handling existing files (Overwrite, Skip, Ask)
 - `TemplateRenderer` - Simple template engine, throws `RuntimeException` on errors
@@ -91,7 +90,7 @@ Before running any command, analyze the project setup (Docker, Composer, Makefil
 - Do not disable PHP-CS-Fixer rules — adapt your code to the standard
 
 ### Testing
-- Use mocks and stubs appropriately
+- Avoid mocks: use real objects, temporary directories and the real templates
 - Test directory structure must mirror `src/` under `tests/`
 - Prefer integration tests when possible, unit tests for isolated logic
 

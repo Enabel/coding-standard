@@ -100,143 +100,59 @@ final class ProjectDetectorTest extends TestCase
         self::assertFalse($detector->isSymfonyProject());
     }
 
-    public function testGetSymfonyVersionFromComposerLock(): void
-    {
-        $this->writeComposerJson(['require' => ['symfony/framework-bundle' => '^7.4']]);
-        $this->writeComposerLock([
-            'packages' => [
-                ['name' => 'symfony/framework-bundle', 'version' => 'v7.2.3'],
-            ],
-        ]);
+    // --- CI detection ---
 
-        $detector = new ProjectDetector($this->tempDir);
-
-        self::assertSame('7.4', $detector->getSymfonyVersion());
-    }
-
-    public function testGetSymfonyVersionFromComposerLockV8(): void
-    {
-        $this->writeComposerJson(['require' => ['symfony/framework-bundle' => '^8.0']]);
-        $this->writeComposerLock([
-            'packages' => [
-                ['name' => 'symfony/framework-bundle', 'version' => 'v8.0.1'],
-            ],
-        ]);
-
-        $detector = new ProjectDetector($this->tempDir);
-
-        self::assertSame('8.0', $detector->getSymfonyVersion());
-    }
-
-    public function testGetSymfonyVersionFallsBackToComposerJsonConstraint(): void
-    {
-        $this->writeComposerJson(['require' => ['symfony/framework-bundle' => '^8.0']]);
-
-        $detector = new ProjectDetector($this->tempDir);
-
-        self::assertSame('8.0', $detector->getSymfonyVersion());
-    }
-
-    public function testGetSymfonyVersionReturnsNullWhenNotSymfony(): void
-    {
-        $this->writeComposerJson(['require' => ['some/package' => '^1.0']]);
-
-        $detector = new ProjectDetector($this->tempDir);
-
-        self::assertNull($detector->getSymfonyVersion());
-    }
-
-    // --- CI Provider detection ---
-
-    public function testDetectCiProvidersReturnsEmptyWhenNoCiFiles(): void
+    public function testHasGitHubCiReturnsFalseWithoutWorkflow(): void
     {
         $detector = new ProjectDetector($this->tempDir);
 
-        self::assertSame([], $detector->detectCiProviders());
+        self::assertFalse($detector->hasGitHubCi());
     }
 
-    public function testDetectCiProvidersDetectsGitlab(): void
-    {
-        file_put_contents($this->tempDir . '/.gitlab-ci.yml', 'stages: [test]');
-
-        $detector = new ProjectDetector($this->tempDir);
-
-        self::assertSame(['gitlab'], $detector->detectCiProviders());
-    }
-
-    public function testDetectCiProvidersDetectsGithub(): void
+    public function testHasGitHubCiReturnsTrueWithWorkflow(): void
     {
         $this->filesystem->mkdir($this->tempDir . '/.github/workflows');
         file_put_contents($this->tempDir . '/.github/workflows/ci.yml', 'name: CI');
 
         $detector = new ProjectDetector($this->tempDir);
 
-        self::assertSame(['github'], $detector->detectCiProviders());
-    }
-
-    public function testDetectCiProvidersDetectsAzure(): void
-    {
-        file_put_contents($this->tempDir . '/azure-pipelines.yml', 'trigger: [main]');
-
-        $detector = new ProjectDetector($this->tempDir);
-
-        self::assertSame(['azure'], $detector->detectCiProviders());
-    }
-
-    public function testDetectCiProvidersDetectsMultiple(): void
-    {
-        file_put_contents($this->tempDir . '/.gitlab-ci.yml', 'stages: [test]');
-        $this->filesystem->mkdir($this->tempDir . '/.github/workflows');
-        file_put_contents($this->tempDir . '/.github/workflows/ci.yml', 'name: CI');
-
-        $detector = new ProjectDetector($this->tempDir);
-
-        self::assertSame(['gitlab', 'github'], $detector->detectCiProviders());
+        self::assertTrue($detector->hasGitHubCi());
     }
 
     // --- Database detection ---
 
-    public function testDetectDatabaseReturnsNullWithoutComposeYaml(): void
+    public function testDetectMariaDbVersionReturnsNullWithoutComposeYaml(): void
     {
         $detector = new ProjectDetector($this->tempDir);
 
-        self::assertNull($detector->detectDatabase());
+        self::assertNull($detector->detectMariaDbVersion());
     }
 
-    public function testDetectDatabaseDetectsMariadb(): void
+    public function testDetectMariaDbVersion(): void
     {
         file_put_contents($this->tempDir . '/compose.yaml', "services:\n  database:\n    image: mariadb:11.4\n");
 
         $detector = new ProjectDetector($this->tempDir);
 
-        self::assertSame(['type' => 'mariadb', 'version' => '11.4'], $detector->detectDatabase());
+        self::assertSame('11.4', $detector->detectMariaDbVersion());
     }
 
-    public function testDetectDatabaseDetectsMysql(): void
+    public function testDetectMariaDbVersionWithEnvDefault(): void
+    {
+        file_put_contents($this->tempDir . '/compose.yaml', "services:\n  database:\n    image: mariadb:\${MARIADB_VERSION:-12.3}\n");
+
+        $detector = new ProjectDetector($this->tempDir);
+
+        self::assertSame('12.3', $detector->detectMariaDbVersion());
+    }
+
+    public function testDetectMariaDbVersionIgnoresOtherDatabases(): void
     {
         file_put_contents($this->tempDir . '/compose.yaml', "services:\n  database:\n    image: mysql:8.4\n");
 
         $detector = new ProjectDetector($this->tempDir);
 
-        self::assertSame(['type' => 'mysql', 'version' => '8.4'], $detector->detectDatabase());
-    }
-
-    public function testDetectDatabaseDetectsPostgresql(): void
-    {
-        file_put_contents($this->tempDir . '/compose.yaml', "services:\n  database:\n    image: postgres:17\n");
-
-        $detector = new ProjectDetector($this->tempDir);
-
-        self::assertSame(['type' => 'postgresql', 'version' => '17'], $detector->detectDatabase());
-    }
-
-    public function testDetectDatabaseReturnsNullWhenNoDbImage(): void
-    {
-        file_put_contents($this->tempDir . '/compose.yaml', "services:\n  app:\n    image: php:8.4\n");
-
-        $detector = new ProjectDetector($this->tempDir);
-
-        self::assertNull($detector->detectDatabase());
+        self::assertNull($detector->detectMariaDbVersion());
     }
 
     // --- Tool detection ---
@@ -312,17 +228,6 @@ final class ProjectDetectorTest extends TestCase
     {
         file_put_contents(
             $this->tempDir . '/composer.json',
-            json_encode($data, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES),
-        );
-    }
-
-    /**
-     * @param array<string, mixed> $data
-     */
-    private function writeComposerLock(array $data): void
-    {
-        file_put_contents(
-            $this->tempDir . '/composer.lock',
             json_encode($data, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES),
         );
     }

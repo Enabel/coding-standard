@@ -88,6 +88,46 @@ final class AgentsMdGeneratorTest extends TestCase
         self::assertStringContainsString('TDD', $content);
     }
 
+    public function testGenerateTellsSymfonyAgentsToDiscoverInsteadOfGuessing(): void
+    {
+        $config = $this->createConfiguration(isSymfonyProject: true);
+
+        $content = $this->generator->generate($config)['AGENTS.md'];
+
+        self::assertStringContainsString('debug:autowiring', $content);
+        self::assertStringContainsString('lint:container', $content);
+    }
+
+    public function testGenerateOmitsSymfonyDiscoveryForNonSymfonyProject(): void
+    {
+        $config = $this->createConfiguration(isSymfonyProject: false);
+
+        $content = $this->generator->generate($config)['AGENTS.md'];
+
+        self::assertStringNotContainsString('debug:autowiring', $content);
+    }
+
+    public function testGenerateDiscouragesMocks(): void
+    {
+        $config = $this->createConfiguration();
+
+        $content = $this->generator->generate($config)['AGENTS.md'];
+
+        self::assertStringNotContainsString('Use mocks and stubs appropriately', $content);
+        self::assertStringContainsString('Avoid mocks', $content);
+    }
+
+    public function testGenerateSectionAlsoCarriesDiscoveryAndMockRules(): void
+    {
+        file_put_contents($this->tempDir . '/AGENTS.md', "# AGENTS.md\n\nExisting instructions.\n");
+        $config = $this->createConfiguration(isSymfonyProject: true, outputDir: $this->tempDir);
+
+        $content = $this->generator->generate($config)['AGENTS.md'];
+
+        self::assertStringContainsString('debug:autowiring', $content);
+        self::assertStringContainsString('Avoid mocks', $content);
+    }
+
     public function testGenerateUsesConfiguredPaths(): void
     {
         $config = $this->createConfiguration(srcPath: 'lib', testsPath: 'spec');
@@ -147,9 +187,7 @@ final class AgentsMdGeneratorTest extends TestCase
             phpVersion: '8.4',
             phpstanLevel: 9,
             isSymfonyProject: $isSymfonyProject,
-            symfonyVersion: $isSymfonyProject ? '8.0' : null,
-            ciProvider: 'none',
-            devEnvironment: 'local',
+            includeCi: false,
             includeMakefile: false,
             includePhpCsFixer: false,
             includePhpStan: false,

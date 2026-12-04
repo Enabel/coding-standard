@@ -1,26 +1,10 @@
 # Executables
-<?php if ($devEnvironment === 'symfony-cli'): ?>
-DOCKER      = docker compose
 SYMFONY_CLI = symfony
 PHP         = $(SYMFONY_CLI) php
 COMPOSER    = $(SYMFONY_CLI) composer
 <?php if ($isSymfony): ?>
 SYMFONY     = $(SYMFONY_CLI) console
-<?php endif; ?>
-<?php elseif ($devEnvironment === 'docker'): ?>
 DOCKER      = docker compose
-EXEC        = $(DOCKER) exec php
-PHP         = $(EXEC) php
-COMPOSER    = $(EXEC) composer
-<?php if ($isSymfony): ?>
-SYMFONY     = $(EXEC) bin/console
-<?php endif; ?>
-<?php else: ?>
-PHP        = php
-COMPOSER   = composer
-<?php if ($isSymfony): ?>
-SYMFONY    = php bin/console
-<?php endif; ?>
 <?php endif; ?>
 
 # Misc
@@ -32,14 +16,18 @@ help: ## Display this help
 	@grep -E '(^[a-zA-Z_-]+:.*?##.*$$)|(^##)' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[32m%-20s\033[0m %s\n", $$1, $$2}' | sed -e 's/\[32m##/[33m/'
 
 ## —— Project —————————————————————————————————————————————————————————————
-<?php if ($devEnvironment === 'symfony-cli'): ?>
+<?php if ($isSymfony): ?>
 .PHONY: install run abort restart
+<?php else: ?>
+.PHONY: install
+<?php endif; ?>
 
 install: ## Install project dependencies
 	$(COMPOSER) install
 <?php if ($isSymfony): ?>
 	$(SYMFONY) doctrine:migrations:migrate --no-interaction --allow-no-migration
 <?php endif; ?>
+<?php if ($isSymfony): ?>
 
 run: ## Start Symfony server and Docker services
 	$(DOCKER) up -d
@@ -50,30 +38,6 @@ abort: ## Stop Symfony server and Docker services
 	$(DOCKER) down
 
 restart: abort run ## Restart all services
-<?php elseif ($devEnvironment === 'docker'): ?>
-.PHONY: install run abort restart
-
-install: ## Install project dependencies
-	$(COMPOSER) install
-<?php if ($isSymfony): ?>
-	$(SYMFONY) doctrine:migrations:migrate --no-interaction --allow-no-migration
-<?php endif; ?>
-
-run: ## Start Docker containers
-	$(DOCKER) up -d
-
-abort: ## Stop Docker containers
-	$(DOCKER) down
-
-restart: abort run ## Restart Docker containers
-<?php else: ?>
-.PHONY: install
-
-install: ## Install project dependencies
-	$(COMPOSER) install
-<?php if ($isSymfony): ?>
-	$(SYMFONY) doctrine:migrations:migrate --no-interaction --allow-no-migration
-<?php endif; ?>
 <?php endif; ?>
 
 ## —— Composer ————————————————————————————————————————————————————————————
@@ -191,22 +155,11 @@ fix: csf-fix ## Fix code style issues
 .PHONY: test test-coverage
 
 test: ## Run PHPUnit tests
-<?php if ($devEnvironment === 'symfony-cli'): ?>
-	$(SYMFONY_CLI) php bin/phpunit
-<?php elseif ($devEnvironment === 'docker'): ?>
-	$(EXEC) bin/phpunit
-<?php else: ?>
-	$(PHP) bin/phpunit
-<?php endif; ?>
+	$(PHP) <?= $isSymfony ? 'bin/phpunit' : 'vendor/bin/phpunit' ?>
+
 
 test-coverage: ## Run tests with coverage report
-<?php if ($devEnvironment === 'symfony-cli'): ?>
-	$(SYMFONY_CLI) php bin/phpunit --coverage-html var/coverage --coverage-text
-<?php elseif ($devEnvironment === 'docker'): ?>
-	$(EXEC) bin/phpunit --coverage-html var/coverage --coverage-text
-<?php else: ?>
-	$(PHP) bin/phpunit --coverage-html var/coverage --coverage-text
-<?php endif; ?>
+	$(PHP) <?= $isSymfony ? 'bin/phpunit' : 'vendor/bin/phpunit' ?> --coverage-html var/coverage --coverage-text
 
 ## —— CI ——————————————————————————————————————————————————————————————————
 <?php

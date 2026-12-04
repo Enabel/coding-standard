@@ -13,7 +13,7 @@ Instructions for AI agents working on this project.
 
 Before running any command, analyze the project setup (Docker, Composer, Makefile, compose.yaml) to determine how to execute PHP:
 - Symfony CLI: `symfony php ...`, `symfony console ...`
-- Docker Compose: `docker compose exec php ...`
+- Docker Compose only provides the services (database, redis, mailer): PHP runs on the host through the Symfony CLI
 - Makefile: check available `make` targets first
 
 <?php if ($isSymfony): ?>
@@ -56,6 +56,13 @@ Before running any command, analyze the project setup (Docker, Composer, Makefil
 - Do not use Twig macros — prefer components
 - For dynamic interactivity, use Live Components
 
+## Discover, Don't Guess
+
+Framework APIs change between versions. Look things up in the project instead of relying on memory:
+- `bin/console about`, `debug:router`, `debug:container`, `debug:autowiring <name>`, `debug:config <bundle>`
+- Validate before running: `bin/console lint:container`, `lint:yaml config/`, `lint:twig templates/`
+- Read the installed source and docblocks under `vendor/`
+
 <?php endif; ?>
 ## Development Workflow
 
@@ -70,7 +77,7 @@ Before running any command, analyze the project setup (Docker, Composer, Makefil
 - Do not disable PHP-CS-Fixer rules — adapt your code to the standard
 
 ### Testing
-- Use mocks and stubs appropriately
+- Avoid mocks: use real services (`KernelTestCase`), in-memory implementations or fixtures; at external boundaries prefer Symfony test doubles (`MockHttpClient`, `MockClock`) over PHPUnit mocks
 - Test directory structure must mirror `<?= $srcPath ?>/` under `<?= $testsPath ?>/`
 - Prefer integration tests when possible, unit tests for isolated logic
 

@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace Enabel\CodingStandard\Tests\Command;
 
 use Enabel\CodingStandard\Command\InitCommand;
+use Enabel\CodingStandard\Tests\DigTrait;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -19,6 +20,8 @@ use Symfony\Component\Filesystem\Filesystem;
 
 final class InitCommandTest extends TestCase
 {
+    use DigTrait;
+
     private string $tempDir;
     private Filesystem $filesystem;
 
@@ -36,7 +39,7 @@ final class InitCommandTest extends TestCase
 
     public function testSymfonyProjectGetsMariadbByDefault(): void
     {
-        $tester = $this->executeCommand(['--symfony' => '8.0', '--dev-env' => 'docker']);
+        $tester = $this->executeCommand(['--symfony' => true]);
 
         self::assertSame(Command::SUCCESS, $tester->getStatusCode());
 
@@ -44,15 +47,15 @@ final class InitCommandTest extends TestCase
         self::assertStringContainsString('mariadb:11.8', $compose);
         self::assertStringContainsString('MYSQL_DATABASE', $compose);
 
-        $dockerfile = (string) file_get_contents($this->tempDir . '/Dockerfile');
-        self::assertStringContainsString('pdo_mysql', $dockerfile);
+        self::assertFileExists($this->tempDir . '/.symfony.local.yaml');
+        self::assertFileDoesNotExist($this->tempDir . '/Dockerfile');
+        self::assertStringContainsString('pdo_mysql', (string) file_get_contents($this->tempDir . '/.github/ci/Dockerfile'));
     }
 
     public function testDatabaseVersionCanBeOverridden(): void
     {
         $tester = $this->executeCommand([
-            '--symfony' => '8.0',
-            '--dev-env' => 'docker',
+            '--symfony' => true,
             '--database-version' => '11.4',
         ]);
 
@@ -65,20 +68,94 @@ final class InitCommandTest extends TestCase
     public function testNoDatabaseOptionSkipsDatabase(): void
     {
         $tester = $this->executeCommand([
-            '--symfony' => '8.0',
-            '--dev-env' => 'docker',
+            '--symfony' => true,
             '--database' => false,
         ]);
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+
+        $compose = (string) file_get_contents($this->tempDir . '/compose.yaml');
+        self::assertStringNotContainsString('mariadb', $compose);
+        self::assertStringContainsString('redis', $compose);
+    }
+
+    public function testNonSymfonyProjectHasNoDatabase(): void
+    {
+        $tester = $this->executeCommand(['--no-symfony' => true]);
 
         self::assertSame(Command::SUCCESS, $tester->getStatusCode());
         self::assertFileDoesNotExist($this->tempDir . '/compose.yaml');
     }
 
-    public function testNonSymfonyProjectHasNoDatabase(): void
+    public function testPhpVersionDefaultsToLatestSupported(): void
     {
-        $tester = $this->executeCommand(['--symfony' => 'no', '--dev-env' => 'docker']);
+        $tester = $this->executeCommand(['--symfony' => true]);
 
         self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+        self::assertStringContainsString('php:8.5-cli', (string) file_get_contents($this->tempDir . '/.github/ci/Dockerfile'));
+    }
+
+    public function testNoCiOptionSkipsGitHubActions(): void
+    {
+        $this->executeCommand(['--symfony' => true, '--ci' => false]);
+
+        self::assertFileDoesNotExist($this->tempDir . '/.github/workflows/ci.yml');
+    }
+
+    public function testMakefileRunsPhpUnitFromVendorForLibraries(): void
+    {
+        $this->executeCommand(['--no-symfony' => true]);
+
+        $makefile = (string) file_get_contents($this->tempDir . '/Makefile');
+        self::assertStringContainsString('$(PHP) vendor/bin/phpunit', $makefile);
+        self::assertStringContainsString("$(PHP) vendor/bin/phpunit\n\ntest-coverage:", $makefile);
+    }
+
+    public function testMakefileHasNoServerTargetsForLibraries(): void
+    {
+        $this->executeCommand(['--no-symfony' => true]);
+
+        $makefile = (string) file_get_contents($this->tempDir . '/Makefile');
+        self::assertStringNotContainsString('run:', $makefile);
+        self::assertStringNotContainsString('docker compose', $makefile);
+        self::assertStringNotContainsString('server:start', $makefile);
+        self::assertStringContainsString('install:', $makefile);
+    }
+
+    public function testMakefileRunsPhpUnitFromBinForSymfony(): void
+    {
+        $this->executeCommand(['--symfony' => true]);
+
+        $makefile = (string) file_get_contents($this->tempDir . '/Makefile');
+        self::assertStringContainsString('$(PHP) bin/phpunit', $makefile);
+        self::assertStringContainsString('symfony server:start', str_replace('$(SYMFONY_CLI)', 'symfony', $makefile));
+    }
+
+    public function testComposerTestScriptUsesVendorPhpUnitForLibraries(): void
+    {
+        file_put_contents($this->tempDir . '/composer.json', '{"name": "enabel/lib"}');
+
+        $this->executeCommand(['--no-symfony' => true, '--force' => true]);
+
+        $composer = json_decode((string) file_get_contents($this->tempDir . '/composer.json'), true);
+        self::assertSame('vendor/bin/phpunit', self::dig($composer, 'scripts', 'test'));
+    }
+
+    public function testDetectsSymfonyFromComposerJson(): void
+    {
+        file_put_contents($this->tempDir . '/composer.json', '{"require": {"symfony/framework-bundle": "8.2.*"}}');
+
+        $this->executeCommand(['--skip-existing' => true]);
+
+        self::assertFileExists($this->tempDir . '/compose.yaml');
+    }
+
+    public function testNoSymfonyOverridesDetection(): void
+    {
+        file_put_contents($this->tempDir . '/composer.json', '{"require": {"symfony/framework-bundle": "8.2.*"}}');
+
+        $this->executeCommand(['--no-symfony' => true, '--skip-existing' => true]);
+
         self::assertFileDoesNotExist($this->tempDir . '/compose.yaml');
     }
 

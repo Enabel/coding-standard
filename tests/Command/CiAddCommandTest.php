@@ -42,85 +42,62 @@ final class CiAddCommandTest extends TestCase
         $this->filesystem->remove($this->tempDir);
     }
 
-    public function testMissingProviderInNonInteractiveModeReturnFailure(): void
-    {
-        $tester = $this->createCommandTester();
-
-        $tester->execute(['--output-dir' => $this->tempDir], ['interactive' => false]);
-
-        self::assertSame(Command::FAILURE, $tester->getStatusCode());
-        self::assertStringContainsString('--provider option is required', $tester->getDisplay());
-    }
-
-    public function testProviderAlreadyExistsReturnFailure(): void
-    {
-        file_put_contents($this->tempDir . '/.gitlab-ci.yml', 'stages: [test]');
-
-        $tester = $this->createCommandTester();
-
-        $tester->execute(['--provider' => 'gitlab', '--output-dir' => $this->tempDir], ['interactive' => false]);
-
-        self::assertSame(Command::FAILURE, $tester->getStatusCode());
-        self::assertStringContainsString('already exists', $tester->getDisplay());
-    }
-
-    public function testForceOverwritesExistingProvider(): void
-    {
-        file_put_contents($this->tempDir . '/.gitlab-ci.yml', 'stages: [test]');
-
-        $tester = $this->createCommandTester();
-
-        $tester->execute(
-            ['--provider' => 'gitlab', '--force' => true, '--output-dir' => $this->tempDir],
-            ['interactive' => false],
-        );
-
-        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
-        self::assertFileExists($this->tempDir . '/.gitlab-ci.yml');
-    }
-
     public function testGeneratesGitHubFiles(): void
     {
-        $tester = $this->createCommandTester();
-
-        $tester->execute(['--provider' => 'github', '--output-dir' => $this->tempDir], ['interactive' => false]);
+        $tester = $this->execute();
 
         self::assertSame(Command::SUCCESS, $tester->getStatusCode());
         self::assertFileExists($this->tempDir . '/.github/workflows/ci.yml');
-        self::assertFileExists($this->tempDir . '/.github/ci/Dockerfile');
-
-        $ci = (string) file_get_contents($this->tempDir . '/.github/workflows/ci.yml');
-        self::assertStringContainsString('name:', $ci);
 
         $dockerfile = (string) file_get_contents($this->tempDir . '/.github/ci/Dockerfile');
         self::assertStringContainsString('php:8.4', $dockerfile);
     }
 
-    public function testGeneratesGitLabFiles(): void
+    public function testExistingCiReturnsFailure(): void
     {
-        $tester = $this->createCommandTester();
+        $this->writeExistingWorkflow();
 
-        $tester->execute(['--provider' => 'gitlab', '--output-dir' => $this->tempDir], ['interactive' => false]);
-
-        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
-        self::assertFileExists($this->tempDir . '/.gitlab-ci.yml');
-        self::assertFileExists($this->tempDir . '/.gitlab/ci/Dockerfile');
-
-        $ci = (string) file_get_contents($this->tempDir . '/.gitlab-ci.yml');
-        self::assertStringContainsString('stages:', $ci);
-
-        $dockerfile = (string) file_get_contents($this->tempDir . '/.gitlab/ci/Dockerfile');
-        self::assertStringContainsString('php:8.4', $dockerfile);
-    }
-
-    public function testInvalidProviderReturnFailure(): void
-    {
-        $tester = $this->createCommandTester();
-
-        $tester->execute(['--provider' => 'jenkins', '--output-dir' => $this->tempDir], ['interactive' => false]);
+        $tester = $this->execute();
 
         self::assertSame(Command::FAILURE, $tester->getStatusCode());
-        self::assertStringContainsString('Invalid provider', $tester->getDisplay());
+        self::assertStringContainsString('already exists', $tester->getDisplay());
+        self::assertSame('name: CI', file_get_contents($this->tempDir . '/.github/workflows/ci.yml'));
+    }
+
+    public function testForceOverwritesExistingCi(): void
+    {
+        $this->writeExistingWorkflow();
+
+        $tester = $this->execute(['--force' => true]);
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+        self::assertStringContainsString('composer audit', (string) file_get_contents($this->tempDir . '/.github/workflows/ci.yml'));
+    }
+
+    public function testDetectsMariaDbFromCompose(): void
+    {
+        file_put_contents($this->tempDir . '/compose.yaml', "services:\n  database:\n    image: mariadb:\${MARIADB_VERSION:-12.3}\n");
+
+        $this->execute();
+
+        self::assertStringContainsString('mariadb:12.3', (string) file_get_contents($this->tempDir . '/.github/workflows/ci.yml'));
+    }
+
+    /**
+     * @param array<string, bool|string> $input
+     */
+    private function execute(array $input = []): CommandTester
+    {
+        $tester = $this->createCommandTester();
+        $tester->execute(array_merge(['--output-dir' => $this->tempDir], $input), ['interactive' => false]);
+
+        return $tester;
+    }
+
+    private function writeExistingWorkflow(): void
+    {
+        $this->filesystem->mkdir($this->tempDir . '/.github/workflows');
+        file_put_contents($this->tempDir . '/.github/workflows/ci.yml', 'name: CI');
     }
 
     private function createCommandTester(): CommandTester

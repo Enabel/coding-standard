@@ -18,49 +18,30 @@ final class DockerComposeGenerator extends AbstractGenerator
     public function generate(Configuration $config): array
     {
         $variables = [
-            'projectName' => $config->projectName,
-            'phpVersion' => $config->phpVersion,
-            'devEnvironment' => $config->devEnvironment,
-            'databaseType' => $config->databaseType,
-            'databaseVersion' => $config->databaseVersion,
+            'hasDatabase' => $config->hasDatabase(),
             'databaseImage' => $config->getDatabaseImage(),
-            'databasePort' => $config->getDatabasePort(),
             'databaseEnvVars' => $config->getDatabaseEnvVars(),
-            'databaseUrl' => $config->getDatabaseUrl(),
-            'databaseUrlDocker' => $config->getDatabaseUrl('database'),
-            'phpDatabaseExtension' => $config->getPhpDatabaseExtension(),
-            'isSymfony' => $config->isSymfonyProject,
-            'includeDbAdmin' => $config->includeDbAdmin,
+            'includeDbAdmin' => $config->includeDbAdmin && $config->hasDatabase(),
         ];
 
-        $files = [
+        return [
             'compose.yaml' => $this->render('docker/compose.yaml.tpl', $variables),
             'compose.override.yaml' => $this->render('docker/compose.override.yaml.tpl', $variables),
+            '.symfony.local.yaml' => $this->render('docker/symfony.local.yaml.tpl', $variables),
         ];
-
-        if ('docker' === $config->devEnvironment) {
-            $files['Dockerfile'] = $this->render('docker/Dockerfile.tpl', $variables);
-        }
-
-        if ('symfony-cli' === $config->devEnvironment) {
-            $files['.symfony.local.yaml'] = $this->render('docker/symfony.local.yaml.tpl', $variables);
-        }
-
-        if ($config->isSymfonyProject) {
-            $files['.env.local'] = $this->render('docker/env.local.tpl', $variables);
-        }
-
-        return $files;
     }
 
+    /**
+     * Symfony projects run with the Symfony CLI web server; Docker Compose
+     * only provides the services (database, redis, mailer).
+     */
     public function supports(Configuration $config): bool
     {
-        return $config->hasDatabase()
-            && in_array($config->devEnvironment, ['symfony-cli', 'docker'], true);
+        return $config->isSymfonyProject;
     }
 
     public function getTargetFiles(): array
     {
-        return ['compose.yaml', 'compose.override.yaml', 'Dockerfile', '.symfony.local.yaml', '.env.local'];
+        return ['compose.yaml', 'compose.override.yaml', '.symfony.local.yaml'];
     }
 }

@@ -1,21 +1,8 @@
 services:
-<?php if ($devEnvironment === 'docker'): ?>
-  php:
-    ports:
-      - "80:80"
-      - "443:443"
-<?php if ($isSymfony): ?>
-    environment:
-      DATABASE_URL: "<?= $databaseUrlDocker ?>"
-      MAILER_DSN: "smtp://mailer:1025"
-      REDIS_URL: "redis://redis:6379"
-<?php endif; ?>
-
-<?php endif; ?>
-<?php if ($databaseType !== null): ?>
+<?php if ($hasDatabase): ?>
   database:
     ports:
-      - "<?= $databasePort ?>"
+      - "3306"
 
 <?php endif; ?>
 ###> symfony/mailer ###
@@ -32,7 +19,7 @@ services:
   redis:
     ports:
       - "6379"
-<?php if ($includeDbAdmin && in_array($databaseType, ['mariadb', 'mysql'], true)): ?>
+<?php if ($includeDbAdmin): ?>
 
   phpmyadmin:
     image: phpmyadmin/phpmyadmin
