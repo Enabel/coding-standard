@@ -171,6 +171,86 @@ final class AgentsMdGeneratorTest extends TestCase
         self::assertSame(1, substr_count($content, '<!-- BEGIN ENABEL CODING STANDARD -->'));
     }
 
+    public function testGenerateStatesHowToRunPhpInsteadOfAskingToAnalyze(): void
+    {
+        $config = $this->createConfiguration(isSymfonyProject: true);
+
+        $content = $this->generator->generate($config)['AGENTS.md'];
+
+        self::assertStringNotContainsString('analyze the project setup', $content);
+        self::assertStringContainsString('PHP runs on the host through the Symfony CLI', $content);
+        self::assertStringContainsString('symfony console about', $content);
+        self::assertStringNotContainsString('bin/console', $content);
+    }
+
+    public function testGenerateOmitsSymfonyOnlyFactsForNonSymfonyProject(): void
+    {
+        $config = $this->createConfiguration(isSymfonyProject: false);
+
+        $content = $this->generator->generate($config)['AGENTS.md'];
+
+        self::assertStringNotContainsString('symfony console', $content);
+        self::assertStringNotContainsString('Docker Compose', $content);
+        self::assertStringNotContainsString('KernelTestCase', $content);
+        self::assertStringContainsString('Avoid mocks: use real objects', $content);
+    }
+
+    public function testGenerateMentionsMakefileOnlyWhenGenerated(): void
+    {
+        $without = $this->generator->generate($this->createConfiguration())['AGENTS.md'];
+        $with = $this->generator->generate($this->createConfiguration(includeMakefile: true))['AGENTS.md'];
+
+        self::assertStringNotContainsString('Makefile', $without);
+        self::assertStringContainsString('The Makefile wraps the common tasks', $with);
+    }
+
+    public function testGenerateSectionFollowsTheSameConditions(): void
+    {
+        file_put_contents($this->tempDir . '/AGENTS.md', "# AGENTS.md\n\nExisting instructions.\n");
+        $config = $this->createConfiguration(isSymfonyProject: false, outputDir: $this->tempDir);
+
+        $content = $this->generator->generate($config)['AGENTS.md'];
+
+        self::assertStringNotContainsString('analyze the project setup', $content);
+        self::assertStringNotContainsString('symfony console', $content);
+        self::assertStringNotContainsString('KernelTestCase', $content);
+        self::assertStringNotContainsString('Makefile', $content);
+        self::assertStringContainsString('PHP runs on the host through the Symfony CLI', $content);
+    }
+
+    public function testGenerateDoesNotNameToolsThatMayNotBeConfigured(): void
+    {
+        $content = $this->generator->generate($this->createConfiguration())['AGENTS.md'];
+
+        self::assertStringNotContainsString('(PHPStan, PHP-CS-Fixer, Rector)', $content);
+        self::assertStringNotContainsString('implementation plan', $content);
+    }
+
+    public function testGenerateSectionCarriesTheSameRulesAsTheFullFile(): void
+    {
+        file_put_contents($this->tempDir . '/AGENTS.md', "# AGENTS.md\n\nExisting instructions.\n");
+        $config = $this->createConfiguration(isSymfonyProject: true, outputDir: $this->tempDir);
+
+        $content = $this->generator->generate($config)['AGENTS.md'];
+
+        self::assertStringContainsString('Run the full test suite before committing', $content);
+        self::assertStringContainsString('Prefer integration tests', $content);
+        self::assertStringContainsString('Read the installed source', $content);
+        self::assertStringContainsString("\n### Language\n", $content);
+        self::assertStringContainsString("\n#### Controllers\n", $content);
+        self::assertStringNotContainsString("\n## Language\n", $content);
+        self::assertSame(1, substr_count($content, '# AGENTS.md'));
+    }
+
+    public function testGenerateScopesHouseConventions(): void
+    {
+        $content = $this->generator->generate($this->createConfiguration(isSymfonyProject: true))['AGENTS.md'];
+
+        self::assertStringContainsString('New entities use a ULID identifier', $content);
+        self::assertStringNotContainsString('TimestampableInterface', $content);
+        self::assertStringContainsString('No SPA frameworks', $content);
+    }
+
     public function testGetTargetFilesReturnsExpectedFiles(): void
     {
         self::assertSame(['AGENTS.md'], $this->generator->getTargetFiles());
@@ -181,6 +261,7 @@ final class AgentsMdGeneratorTest extends TestCase
         string $srcPath = 'src',
         string $testsPath = 'tests',
         ?string $outputDir = null,
+        bool $includeMakefile = false,
     ): Configuration {
         return new Configuration(
             projectName: 'test-project',
@@ -188,7 +269,7 @@ final class AgentsMdGeneratorTest extends TestCase
             phpstanLevel: 9,
             isSymfonyProject: $isSymfonyProject,
             includeCi: false,
-            includeMakefile: false,
+            includeMakefile: $includeMakefile,
             includePhpCsFixer: false,
             includePhpStan: false,
             includeRector: false,

@@ -22,15 +22,19 @@ final class AgentsMdGenerator extends AbstractGenerator
     {
         $variables = [
             'isSymfony' => $config->isSymfonyProject,
+            'includeMakefile' => $config->includeMakefile,
             'srcPath' => $config->srcPath,
             'testsPath' => $config->testsPath,
         ];
 
+        // One body for both outputs, so the full file and the merged section cannot drift apart
+        $body = trim($this->render('agents-md-body.tpl', $variables));
+
         $existingPath = $config->outputDir . '/AGENTS.md';
         if (file_exists($existingPath)) {
-            $content = $this->mergeWithExisting($existingPath, $variables);
+            $content = $this->mergeWithExisting($existingPath, $body);
         } else {
-            $content = $this->render('agents-md.tpl', $variables);
+            $content = $this->render('agents-md.tpl', ['body' => $body]);
         }
 
         return ['AGENTS.md' => $content];
@@ -46,13 +50,12 @@ final class AgentsMdGenerator extends AbstractGenerator
         return ['AGENTS.md'];
     }
 
-    /**
-     * @param array<string, mixed> $variables
-     */
-    private function mergeWithExisting(string $path, array $variables): string
+    private function mergeWithExisting(string $path, string $body): string
     {
         $existing = (string) file_get_contents($path);
-        $section = $this->render('agents-md-section.tpl', $variables);
+        // The section sits under "## Project Conventions": push the body headings one level down
+        $sectionBody = preg_replace('/^(#{2,5} )/m', '#$1', $body) ?? $body;
+        $section = $this->render('agents-md-section.tpl', ['body' => $sectionBody]);
 
         // Replace existing section if present
         $pattern = '/' . preg_quote(self::MARKER_BEGIN, '/') . '.*?' . preg_quote(self::MARKER_END, '/') . '/s';
