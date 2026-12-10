@@ -251,6 +251,67 @@ final class AgentsMdGeneratorTest extends TestCase
         self::assertStringContainsString('No SPA frameworks', $content);
     }
 
+    public function testGenerateFullFileIsReplacedInPlaceOnRerun(): void
+    {
+        $config = $this->createConfiguration(isSymfonyProject: true, outputDir: $this->tempDir);
+
+        $first = $this->generator->generate($config)['AGENTS.md'];
+        file_put_contents($this->tempDir . '/AGENTS.md', $first);
+        $second = $this->generator->generate($config)['AGENTS.md'];
+
+        self::assertSame($first, $second);
+        self::assertSame(1, substr_count($second, '<!-- BEGIN ENABEL CODING STANDARD -->'));
+        self::assertSame(1, substr_count($second, 'Conventional commits'));
+    }
+
+    public function testGenerateReplacesFullFileGeneratedWithoutMarkers(): void
+    {
+        $legacy = <<<'MD'
+            # AGENTS.md
+
+            Instructions for AI agents working on this project.
+
+            ## Language
+
+            - Commit messages must be in English
+            - Do not add "Co-Authored-By" trailers to commit messages
+
+            ## Development Workflow
+
+            ### Adding a Feature
+            1. Write an implementation plan first
+
+            ## What to Avoid
+
+            - Over-engineering when a simple solution exists
+            - Ignoring existing project conventions
+
+            ## Team notes
+
+            Keep me.
+
+            MD;
+        file_put_contents($this->tempDir . '/AGENTS.md', $legacy);
+        $config = $this->createConfiguration(outputDir: $this->tempDir);
+
+        $content = $this->generator->generate($config)['AGENTS.md'];
+
+        self::assertStringNotContainsString('Write an implementation plan first', $content);
+        self::assertStringNotContainsString('Co-Authored-By', $content);
+        self::assertStringContainsString("## Team notes\n\nKeep me.", $content);
+        self::assertStringStartsWith("# AGENTS.md\n\nInstructions for AI agents working on this project.\n", $content);
+        self::assertSame(1, substr_count($content, '<!-- BEGIN ENABEL CODING STANDARD -->'));
+        self::assertSame(1, substr_count($content, 'Over-engineering when a simple solution exists'));
+    }
+
+    public function testGenerateDoesNotBanTheFrameworkItRecommends(): void
+    {
+        $content = $this->generator->generate($this->createConfiguration(isSymfonyProject: true))['AGENTS.md'];
+
+        self::assertStringNotContainsString('Suggesting JS frameworks', $content);
+        self::assertStringContainsString('Suggesting SPA frameworks', $content);
+    }
+
     public function testGetTargetFilesReturnsExpectedFiles(): void
     {
         self::assertSame(['AGENTS.md'], $this->generator->getTargetFiles());

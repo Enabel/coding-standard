@@ -1,9 +1,9 @@
-## Language
+### Language
 
 - Commit messages must be in English
 - Conventional commits: `feat:`, `fix:`, `chore:`, `refactor:`, `test:`, `docs:`
 
-## Running Commands
+### Running Commands
 
 - PHP runs on the host through the Symfony CLI: `symfony php ...`, `symfony composer ...`
 <?php if ($isSymfony): ?>
@@ -15,46 +15,46 @@
 <?php endif; ?>
 
 <?php if ($isSymfony): ?>
-## Architecture & Patterns
+### Architecture & Patterns
 
-### Controllers
+#### Controllers
 - Controllers MUST be invokable: one action = one controller
 - Use PHP attributes for routing (`#[Route]`)
 
-### Entities
+#### Entities
 - New entities use a ULID identifier (`#[ORM\CustomIdGenerator(class: UlidGenerator::class)]`); existing entities keep the identifier they have
 - Use immutable timestamps for date fields (e.g. `\DateTimeImmutable` for `createdAt`, `updatedAt`)
 - Set timestamps automatically with Doctrine lifecycle callbacks
 
-### Messenger
+#### Messenger
 - Use Symfony Messenger for long-running or non-critical tasks
 - Prefer asynchronous transport for anything that doesn't need an immediate response
 
-### File Management
+#### File Management
 - Use Flysystem (`league/flysystem-bundle`) for file storage abstraction
 - Store uploaded and application-managed files through Flysystem, not direct filesystem calls
 
-### Images
+#### Images
 - Use LiipImagineBundle for image processing (resizing, thumbnails, optimization)
 - Define standard filter sets for consistent image formats across the project
 
-## Frontend
+### Frontend
 
-### CSS & Styling
+#### CSS & Styling
 - Never use inline CSS
 - Use the existing theme or CSS framework — do not add custom CSS unless strictly necessary
 - Maintain UX consistency with what is already in place
 
-### JavaScript
+#### JavaScript
 - No SPA frameworks (React, Vue, etc.): vanilla JavaScript with Stimulus (Symfony UX)
 - For dynamic/interactive blocks, use Twig Live Components (`symfony/ux-live-component`)
 
-### Twig
+#### Twig
 - Use Twig Components (`symfony/ux-twig-component`) for reusable UI blocks
 - Do not use Twig macros — prefer components
 - For dynamic interactivity, use Live Components
 
-## Discover, Don't Guess
+### Discover, Don't Guess
 
 Framework APIs change between versions. Look things up in the project instead of relying on memory:
 - `symfony console about`, `debug:router`, `debug:container`, `debug:autowiring <name>`, `debug:config <bundle>`
@@ -62,18 +62,18 @@ Framework APIs change between versions. Look things up in the project instead of
 - Read the installed source and docblocks under `vendor/`
 
 <?php endif; ?>
-## Development Workflow
+### Development Workflow
 
-### Adding a Feature
+#### Adding a Feature
 1. Follow TDD: write the test, then write the code to make it pass
 2. Run the full test suite before committing
 
-### Code Quality
+#### Code Quality
 - Use the configured code quality tools — run them, fix issues
 - Do not add `@phpstan-ignore` or baseline entries to silence errors — fix the root cause
 - Do not disable PHP-CS-Fixer rules — adapt your code to the standard
 
-### Testing
+#### Testing
 <?php if ($isSymfony): ?>
 - Avoid mocks: use real services (`KernelTestCase`), in-memory implementations or fixtures; at external boundaries prefer Symfony test doubles (`MockHttpClient`, `MockClock`) over PHPUnit mocks
 <?php else: ?>
@@ -82,7 +82,7 @@ Framework APIs change between versions. Look things up in the project instead of
 - Test directory structure must mirror `<?= $srcPath ?>/` under `<?= $testsPath ?>/`
 - Prefer integration tests when possible, unit tests for isolated logic
 
-## What to Avoid
+### What to Avoid
 
 - Over-engineering when a simple solution exists
-- Suggesting JS frameworks when working in a PHP/Symfony context
+- Suggesting SPA frameworks (React, Vue, etc.) when working in a PHP/Symfony context

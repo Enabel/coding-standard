@@ -49,7 +49,7 @@ Outside the Makefile, run PHP as `symfony php ...` and Composer as `symfony comp
 - `PhpCsFixerGenerator`, `PhpStanGenerator`, `RectorGenerator`, `PhpUnitGenerator` - Code quality tools
 - `GitHubActionsGenerator` - CI pipeline (GitHub Actions is the only CI provider)
 - `DockerComposeGenerator`, `MakefileGenerator`, `ComposerScriptsGenerator`, `ToolsGitIgnoreGenerator` - Dev environment
-- `AgentsMdGenerator` - `AGENTS.md` for the target project: one shared body (`templates/agents-md-body.tpl`) rendered as a full file, or merged between markers into an existing `AGENTS.md`
+- `AgentsMdGenerator` - `AGENTS.md` for the target project: one shared body (`templates/agents-md-body.tpl`) between markers, written as a new file or merged into an existing `AGENTS.md`; a later run replaces the marked block in place
 
 **Key Classes:**
 - `Configuration` - Holds all settings and the supported versions

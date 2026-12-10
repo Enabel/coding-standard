@@ -27,14 +27,17 @@ final class AgentsMdGenerator extends AbstractGenerator
             'testsPath' => $config->testsPath,
         ];
 
-        // One body for both outputs, so the full file and the merged section cannot drift apart
-        $body = trim($this->render('agents-md-body.tpl', $variables));
+        // The full file and the section merged into an existing file share one body,
+        // wrapped in the same markers, so a later run replaces either of them in place
+        $section = trim($this->render('agents-md-section.tpl', [
+            'body' => trim($this->render('agents-md-body.tpl', $variables)),
+        ]));
 
         $existingPath = $config->outputDir . '/AGENTS.md';
         if (file_exists($existingPath)) {
-            $content = $this->mergeWithExisting($existingPath, $body);
+            $content = $this->mergeWithExisting((string) file_get_contents($existingPath), $section);
         } else {
-            $content = $this->render('agents-md.tpl', ['body' => $body]);
+            $content = $this->render('agents-md.tpl', ['section' => $section]);
         }
 
         return ['AGENTS.md' => $content];
@@ -50,20 +53,23 @@ final class AgentsMdGenerator extends AbstractGenerator
         return ['AGENTS.md'];
     }
 
-    private function mergeWithExisting(string $path, string $body): string
+    private function mergeWithExisting(string $existing, string $section): string
     {
-        $existing = (string) file_get_contents($path);
-        // The section sits under "## Project Conventions": push the body headings one level down
-        $sectionBody = preg_replace('/^(#{2,5} )/m', '#$1', $body) ?? $body;
-        $section = $this->render('agents-md-section.tpl', ['body' => $sectionBody]);
+        $marked = '/' . preg_quote(self::MARKER_BEGIN, '/') . '.*?' . preg_quote(self::MARKER_END, '/') . '/s';
+        // Full files generated before the markers existed: the block from "## Language" to the end of "## What to Avoid"
+        $unmarked = '/^## Language\n.*?^## What to Avoid\n\n(?:- [^\n]*\n?)+/ms';
 
-        // Replace existing section if present
-        $pattern = '/' . preg_quote(self::MARKER_BEGIN, '/') . '.*?' . preg_quote(self::MARKER_END, '/') . '/s';
-        if (preg_match($pattern, $existing)) {
-            return preg_replace($pattern, trim($section), $existing) ?? $existing;
+        foreach ([$marked, $unmarked] as $pattern) {
+            if (preg_match($pattern, $existing)) {
+                return preg_replace_callback(
+                    $pattern,
+                    static fn (array $match): string => $section . (str_ends_with($match[0], "\n") ? "\n" : ''),
+                    $existing,
+                    1,
+                ) ?? $existing;
+            }
         }
 
-        // Append section
-        return rtrim($existing) . "\n\n" . $section;
+        return rtrim($existing) . "\n\n" . $section . "\n";
     }
 }
