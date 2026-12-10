@@ -10,37 +10,33 @@ Enabel Coding Standard is a PHP CLI tool that generates configuration files for 
 
 - Commit messages must be in English
 - Conventional commits: `feat:`, `fix:`, `chore:`, `refactor:`, `test:`, `docs:`
-- Do not add "Co-Authored-By" trailers to commit messages
-- Do not mention Claude or AI in commit messages or PR descriptions
 
 ## Commands
 
+Everything runs through the Symfony CLI; the Makefile wraps the common tasks.
+
 ```bash
-# Install dependencies
-composer install
+make install      # Install dependencies
+make test         # Run PHPUnit
+make qa           # Code style check + PHPStan + tests
+make csf-fix      # Fix code style
+make rector       # Rector (dry-run)
 
-# Run the CLI tool (after installation)
-vendor/bin/coding-standard init              # Interactive mode
-vendor/bin/coding-standard init --no-interaction [options]  # Non-interactive
-
-# Run tests
-vendor/bin/phpunit
+# Run the CLI tool from this repository
+bin/coding-standard init              # Interactive mode
+bin/coding-standard init --no-interaction [options]  # Non-interactive
 ```
 
-## Project Analysis
-
-Before running any command, analyze the project setup (Docker, Composer, Makefile, compose.yaml) to determine how to execute PHP:
-- Symfony CLI: `symfony php ...`, `symfony console ...`
-- Makefile: check available `make` targets first
+Outside the Makefile, run PHP as `symfony php ...` and Composer as `symfony composer ...`.
 
 ## Architecture
 
-**Entry Point:** `bin/coding-standard` → `Application.php` → `InitCommand.php`
+**Entry Point:** `bin/coding-standard` → `Application.php` → `InitCommand.php` (`init`, the default command), `CiAddCommand.php` (`ci:add`), `CiUpdateCommand.php` (`ci:update`)
 
 **Core Flow:**
 1. `InitCommand` orchestrates the process using Symfony Console
 2. `InteractiveIO` handles user input collection (interactive mode)
-3. `Configuration` (readonly data class) holds all settings, including database version mappings
+3. `Configuration` (readonly data class) holds all settings and the supported PHP and MariaDB versions
 4. `ExistingConfigDetector` checks for file conflicts
 5. Generators produce output files using `TemplateRenderer`
 
@@ -52,7 +48,8 @@ Before running any command, analyze the project setup (Docker, Composer, Makefil
 **Generators (src/Generator/):**
 - `PhpCsFixerGenerator`, `PhpStanGenerator`, `RectorGenerator`, `PhpUnitGenerator` - Code quality tools
 - `GitHubActionsGenerator` - CI pipeline (GitHub Actions is the only CI provider)
-- `DockerComposeGenerator`, `MakefileGenerator`, `ComposerScriptsGenerator` - Dev environment
+- `DockerComposeGenerator`, `MakefileGenerator`, `ComposerScriptsGenerator`, `ToolsGitIgnoreGenerator` - Dev environment
+- `AgentsMdGenerator` - `AGENTS.md` for the target project: one shared body (`templates/agents-md-body.tpl`) rendered as a full file, or merged between markers into an existing `AGENTS.md`
 
 **Key Classes:**
 - `Configuration` - Holds all settings and the supported versions
@@ -64,7 +61,7 @@ Before running any command, analyze the project setup (Docker, Composer, Makefil
     links in the class docblocks); the `DEFAULT_*` constants hold the recommended one (latest LTS for
     MariaDB, not necessarily the latest release). Check the Upsun docs before adding or removing a
     version. `ProjectDetector::parsePhpConstraint()` deliberately still detects PHP 8.3.
-- `ConflictResolution` - Enum for handling existing files (Overwrite, Skip, Ask)
+- `ConflictResolution` - Enum for handling existing files (`SKIP`, `REPLACE`, `ASK`)
 - `TemplateRenderer` - Simple template engine, throws `RuntimeException` on errors
 
 **Namespace:** `Enabel\CodingStandard\` → `src/`
@@ -73,21 +70,21 @@ Before running any command, analyze the project setup (Docker, Composer, Makefil
 
 1. Create class in `src/Generator/` extending `AbstractGenerator`
 2. Implement `supports()` to check if generator should run based on `Configuration`
-3. Implement `generate()` using `$this->render()` and `$this->filesystem->dumpFile()`
+3. Implement `generate()`: build the content with `$this->render()` and return a map of relative file path → content (`InitCommand` writes the files)
 4. Add template in `/templates/`
-5. Register in `InitCommand::getGenerators()`
+5. Register in `InitCommand::createGenerators()`
 
 ## Development Workflow
 
 ### Adding a Feature
-1. Write an implementation plan first
-2. Follow TDD: write the test, then write the code to make it pass
-3. Run the full test suite before committing
+1. Follow TDD: write the test, then write the code to make it pass
+2. Run the full test suite before committing
 
 ### Code Quality
 - Use the configured tools (PHPStan, PHP-CS-Fixer, Rector) — run them, fix issues
 - Do not add `@phpstan-ignore` or baseline entries to silence errors — fix the root cause
 - Do not disable PHP-CS-Fixer rules — adapt your code to the standard
+- Code must run on PHP 8.4: `composer.json` requires `>=8.4` and CI tests 8.4 and 8.5, so no 8.5-only syntax (pipe operator, etc.)
 
 ### Testing
 - Avoid mocks: use real objects, temporary directories and the real templates
@@ -98,5 +95,3 @@ Before running any command, analyze the project setup (Docker, Composer, Makefil
 
 - Over-engineering when a simple solution exists
 - Suggesting JS frameworks when working in a PHP/Symfony context
-- Adding unnecessary abstractions for one-time operations
-- Ignoring existing project conventions
