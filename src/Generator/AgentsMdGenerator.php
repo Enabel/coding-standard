@@ -53,21 +53,16 @@ final class AgentsMdGenerator extends AbstractGenerator
         return ['AGENTS.md'];
     }
 
+    /**
+     * Only the block between the markers belongs to this tool: anything else in the file,
+     * including rules written by an older version without markers, is left untouched.
+     */
     private function mergeWithExisting(string $existing, string $section): string
     {
         $marked = '/' . preg_quote(self::MARKER_BEGIN, '/') . '.*?' . preg_quote(self::MARKER_END, '/') . '/s';
-        // Full files generated before the markers existed: the block from "## Language" to the end of "## What to Avoid"
-        $unmarked = '/^## Language\n.*?^## What to Avoid\n\n(?:- [^\n]*\n?)+/ms';
 
-        foreach ([$marked, $unmarked] as $pattern) {
-            if (preg_match($pattern, $existing)) {
-                return preg_replace_callback(
-                    $pattern,
-                    static fn (array $match): string => $section . (str_ends_with($match[0], "\n") ? "\n" : ''),
-                    $existing,
-                    1,
-                ) ?? $existing;
-            }
+        if (preg_match($marked, $existing)) {
+            return preg_replace_callback($marked, static fn (): string => $section, $existing, 1) ?? $existing;
         }
 
         return rtrim($existing) . "\n\n" . $section . "\n";

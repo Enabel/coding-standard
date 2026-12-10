@@ -264,44 +264,30 @@ final class AgentsMdGeneratorTest extends TestCase
         self::assertSame(1, substr_count($second, 'Conventional commits'));
     }
 
-    public function testGenerateReplacesFullFileGeneratedWithoutMarkers(): void
+    public function testGenerateNeverRemovesContentOutsideTheMarkers(): void
     {
-        $legacy = <<<'MD'
+        $existing = <<<'MD'
             # AGENTS.md
-
-            Instructions for AI agents working on this project.
 
             ## Language
 
             - Commit messages must be in English
-            - Do not add "Co-Authored-By" trailers to commit messages
 
-            ## Development Workflow
+            ## Architecture
 
-            ### Adding a Feature
-            1. Write an implementation plan first
+            Notes the team wrote by hand.
 
             ## What to Avoid
 
             - Over-engineering when a simple solution exists
-            - Ignoring existing project conventions
-
-            ## Team notes
-
-            Keep me.
-
             MD;
-        file_put_contents($this->tempDir . '/AGENTS.md', $legacy);
+        file_put_contents($this->tempDir . '/AGENTS.md', $existing . "\n");
         $config = $this->createConfiguration(outputDir: $this->tempDir);
 
         $content = $this->generator->generate($config)['AGENTS.md'];
 
-        self::assertStringNotContainsString('Write an implementation plan first', $content);
-        self::assertStringNotContainsString('Co-Authored-By', $content);
-        self::assertStringContainsString("## Team notes\n\nKeep me.", $content);
-        self::assertStringStartsWith("# AGENTS.md\n\nInstructions for AI agents working on this project.\n", $content);
+        self::assertStringStartsWith($existing, $content);
         self::assertSame(1, substr_count($content, '<!-- BEGIN ENABEL CODING STANDARD -->'));
-        self::assertSame(1, substr_count($content, 'Over-engineering when a simple solution exists'));
     }
 
     public function testGenerateDoesNotBanTheFrameworkItRecommends(): void
