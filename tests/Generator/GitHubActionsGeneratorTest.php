@@ -85,7 +85,7 @@ final class GitHubActionsGeneratorTest extends TestCase
 
         $ci = $files['.github/workflows/ci.yml'];
         self::assertStringContainsString('build-image:', $ci);
-        self::assertStringContainsString('docker/build-push-action@v6', $ci);
+        self::assertStringContainsString('docker/build-push-action@v7', $ci);
     }
 
     public function testCiContainsPackagesWritePermission(): void

@@ -22,15 +22,22 @@ final class AgentsMdGenerator extends AbstractGenerator
     {
         $variables = [
             'isSymfony' => $config->isSymfonyProject,
+            'includeMakefile' => $config->includeMakefile,
             'srcPath' => $config->srcPath,
             'testsPath' => $config->testsPath,
         ];
 
+        // The full file and the section merged into an existing file share one body,
+        // wrapped in the same markers, so a later run replaces either of them in place
+        $section = trim($this->render('agents-md-section.tpl', [
+            'body' => trim($this->render('agents-md-body.tpl', $variables)),
+        ]));
+
         $existingPath = $config->outputDir . '/AGENTS.md';
         if (file_exists($existingPath)) {
-            $content = $this->mergeWithExisting($existingPath, $variables);
+            $content = $this->mergeWithExisting((string) file_get_contents($existingPath), $section);
         } else {
-            $content = $this->render('agents-md.tpl', $variables);
+            $content = $this->render('agents-md.tpl', ['section' => $section]);
         }
 
         return ['AGENTS.md' => $content];
@@ -47,20 +54,17 @@ final class AgentsMdGenerator extends AbstractGenerator
     }
 
     /**
-     * @param array<string, mixed> $variables
+     * Only the block between the markers belongs to this tool: anything else in the file,
+     * including rules written by an older version without markers, is left untouched.
      */
-    private function mergeWithExisting(string $path, array $variables): string
+    private function mergeWithExisting(string $existing, string $section): string
     {
-        $existing = (string) file_get_contents($path);
-        $section = $this->render('agents-md-section.tpl', $variables);
+        $marked = '/' . preg_quote(self::MARKER_BEGIN, '/') . '.*?' . preg_quote(self::MARKER_END, '/') . '/s';
 
-        // Replace existing section if present
-        $pattern = '/' . preg_quote(self::MARKER_BEGIN, '/') . '.*?' . preg_quote(self::MARKER_END, '/') . '/s';
-        if (preg_match($pattern, $existing)) {
-            return preg_replace($pattern, trim($section), $existing) ?? $existing;
+        if (preg_match($marked, $existing)) {
+            return preg_replace_callback($marked, static fn (): string => $section, $existing, 1) ?? $existing;
         }
 
-        // Append section
-        return rtrim($existing) . "\n\n" . $section;
+        return rtrim($existing) . "\n\n" . $section . "\n";
     }
 }
